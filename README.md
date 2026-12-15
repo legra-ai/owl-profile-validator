@@ -1,6 +1,18 @@
 # owl-profile-validator
 
-Validate EL, QL and RL against [OWL 2 Profiles, Second Edition](https://www.w3.org/TR/owl2-profiles/). Report the offending axiom and condition over a caller-selected imports closure. Inference conformance has separate acceptance tests.
+Check EL, QL, and RL structural restrictions from [OWL 2 Profiles, Second Edition](https://www.w3.org/TR/owl2-profiles/). Callers select and traverse the imports closure. Inference conformance has separate acceptance tests.
+
+`check_axiom_form` screens the outer axiom productions of EL, QL, and RL,
+including the QL restriction on object-property chains. A violation borrows the
+offending `owl-structural-model` axiom and identifies the requested profile and
+failed condition. The function does not perform ontology I/O or retain axioms.
+
+An empty result means this screen found no violation. Profile admission still
+requires expression-position rules, entity and datatype checks, and global
+restrictions across the ontology and its imports. The screen abstains on QL
+irreflexivity because the [feature overview](https://www.w3.org/TR/owl2-profiles/#Feature_Overview_2)
+includes that form and the [axiom grammar](https://www.w3.org/TR/owl2-profiles/#Axioms_2)
+omits it.
 
 ## Standards and conformance targets
 
