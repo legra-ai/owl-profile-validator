@@ -100,3 +100,6 @@ pub fn check_axiom_form<L, B>(
         condition,
     })
 }
+
+mod ql;
+pub use ql::{QlClassCondition, QlClassPosition, QlClassViolation, check_ql_class_positions};
