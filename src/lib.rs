@@ -1,0 +1,102 @@
+//! Local axiom-form diagnostics for the OWL 2 EL, QL, and RL grammars.
+//!
+//! Callers own ontology and import traversal. A lack of a diagnostic from this
+//! screen does not establish conformance to an OWL 2 profile.
+
+use owl_structural_model::{
+    Axiom, AxiomKind, BlankNodeId, OwlLiteral, SubObjectPropertyExpression,
+};
+
+/// The OWL 2 profile whose structural grammar is being checked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Profile {
+    El,
+    Ql,
+    Rl,
+}
+
+/// Why the outer form of an axiom is excluded by the selected profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AxiomFormCondition {
+    /// The profile's grammar does not contain this axiom production.
+    ExcludedKind(AxiomKind),
+    /// The QL sub-object-property production permits one property expression.
+    ObjectPropertyChain,
+}
+
+/// Evidence borrowed from the exact input axiom, including its annotations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AxiomFormViolation<'a, L = OwlLiteral, B = BlankNodeId> {
+    pub profile: Profile,
+    pub axiom: &'a Axiom<L, B>,
+    pub condition: AxiomFormCondition,
+}
+
+/// Check the top-level axiom production and the QL subproperty-chain condition.
+///
+/// Screens explicit outer form exclusions from OWL 2 Profiles (Second Edition)
+/// sections 2.2.5, 3.2.5, and 4.2.5. The QL overview includes irreflexivity,
+/// while the grammar omits it. This check abstains on that form for QL.
+/// Operand expressions, datatype and entity restrictions, and ontology-wide
+/// conditions require separate checks.
+pub fn check_axiom_form<L, B>(
+    profile: Profile,
+    axiom: &Axiom<L, B>,
+) -> Option<AxiomFormViolation<'_, L, B>> {
+    use AxiomKind::{
+        AsymmetricObjectProperty, DisjointDataProperties, DisjointObjectProperties, DisjointUnion,
+        FunctionalDataProperty, FunctionalObjectProperty, HasKey, InverseFunctionalObjectProperty,
+        InverseObjectProperties, IrreflexiveObjectProperty, NegativeDataPropertyAssertion,
+        NegativeObjectPropertyAssertion, ReflexiveObjectProperty, SameIndividual,
+        SymmetricObjectProperty, TransitiveObjectProperty,
+    };
+    let kind = axiom.kind();
+    let excluded = match profile {
+        Profile::El => matches!(
+            kind,
+            DisjointUnion
+                | DisjointObjectProperties
+                | DisjointDataProperties
+                | AsymmetricObjectProperty
+                | FunctionalObjectProperty
+                | InverseFunctionalObjectProperty
+                | InverseObjectProperties
+                | IrreflexiveObjectProperty
+                | SymmetricObjectProperty
+        ),
+        Profile::Ql => matches!(
+            kind,
+            DisjointUnion
+                | FunctionalDataProperty
+                | FunctionalObjectProperty
+                | HasKey
+                | InverseFunctionalObjectProperty
+                | NegativeDataPropertyAssertion
+                | NegativeObjectPropertyAssertion
+                | SameIndividual
+                | TransitiveObjectProperty
+        ),
+        Profile::Rl => matches!(kind, DisjointUnion | ReflexiveObjectProperty),
+    };
+    let condition = if excluded {
+        AxiomFormCondition::ExcludedKind(kind)
+    } else if profile == Profile::Ql
+        && matches!(
+            axiom,
+            Axiom::SubObjectPropertyOf {
+                sub_property: SubObjectPropertyExpression::Chain(_),
+                ..
+            }
+        )
+    {
+        AxiomFormCondition::ObjectPropertyChain
+    } else {
+        return None;
+    };
+
+    Some(AxiomFormViolation {
+        profile,
+        axiom,
+        condition,
+    })
+}

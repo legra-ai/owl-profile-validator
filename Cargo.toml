@@ -1,0 +1,15 @@
+[package]
+name = "owl-profile-validator"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99.1"
+description = "Structural OWL 2 profile violation diagnostics"
+repository = "https://github.com/legra-ai/owl-profile-validator"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+owl-structural-model = "2.3.27"
+
+[dev-dependencies]
+iri-rfc3987 = "0.3.21"
