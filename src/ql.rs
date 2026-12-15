@@ -2,8 +2,6 @@
 
 use owl_structural_model::{Axiom, BlankNodeId, ClassExpression, ClassExpressionKind, OwlLiteral};
 
-const OWL_THING: &str = "http://www.w3.org/2002/07/owl#Thing";
-
 /// The class grammar required at the offending position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QlClassPosition {
@@ -70,7 +68,7 @@ fn check_subclass<'a, L, B>(
     let (expression, condition) = match class {
         ClassExpression::Named(_) | ClassExpression::DataSomeValuesFrom { .. } => return None,
         ClassExpression::ObjectSomeValuesFrom { filler, .. } => {
-            if matches!(filler.as_ref(), ClassExpression::Named(iri) if iri.as_str() == OWL_THING) {
+            if filler.is_thing() {
                 return None;
             }
             (filler.as_ref(), QlClassCondition::ExpectedOwlThingFiller)

@@ -18,6 +18,12 @@ singleton object enumerations and named individuals and object properties
 inside class expressions. It returns the exact offending expression and axiom.
 It checks nested values iteratively with a cursor per open expression.
 
+`check_rl_class_positions` checks the RL subclass, superclass, and
+equivalence grammars. It reports the offending expression and axiom,
+including `owl:Thing` outside its allowed filler positions and maximum
+cardinalities other than zero or one. Data ranges and entity restrictions
+inside class expressions are separate checks.
+
 An empty result means the selected screen found no violation. Profile
 admission still requires the remaining expression-position rules, entity and
 datatype checks, and global restrictions across the ontology and its imports. The screen abstains on QL
