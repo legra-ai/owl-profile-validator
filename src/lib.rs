@@ -106,3 +106,6 @@ pub use ql::{QlClassCondition, QlClassPosition, QlClassViolation, check_ql_class
 
 mod el;
 pub use el::{ElClassCondition, ElClassViolation, check_el_class_expressions};
+
+mod rl;
+pub use rl::{RlClassCondition, RlClassPosition, RlClassViolation, check_rl_class_positions};
