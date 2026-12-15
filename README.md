@@ -7,9 +7,15 @@ including the QL restriction on object-property chains. A violation borrows the
 offending `owl-structural-model` axiom and identifies the requested profile and
 failed condition. The function does not perform ontology I/O or retain axioms.
 
-An empty result means this screen found no violation. Profile admission still
-requires expression-position rules, entity and datatype checks, and global
-restrictions across the ontology and its imports. The screen abstains on QL
+`check_ql_class_positions` checks the QL subclass, superclass, and class
+assertion grammars. It reports the offending source expression as well as its
+axiom. Nested superclass intersections use a cursor per open intersection.
+Data range operands and individual forms have separate rules and remain outside
+this check.
+
+An empty result means the selected screen found no violation. Profile
+admission still requires the remaining expression-position rules, entity and
+datatype checks, and global restrictions across the ontology and its imports. The screen abstains on QL
 irreflexivity because the [feature overview](https://www.w3.org/TR/owl2-profiles/#Feature_Overview_2)
 includes that form and the [axiom grammar](https://www.w3.org/TR/owl2-profiles/#Axioms_2)
 omits it.
