@@ -1,0 +1,116 @@
+//! Local OWL 2 EL class grammar.
+
+use owl_structural_model::{
+    Axiom, BlankNodeId, ClassExpression, ClassExpressionKind, Individual, ObjectPropertyExpression,
+    OwlLiteral,
+};
+
+/// A failed rule in the OWL 2 EL class-expression grammar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElClassCondition {
+    DisallowedKind(ClassExpressionKind),
+    NominalArity { actual: usize },
+    InverseObjectProperty,
+    AnonymousIndividual,
+}
+
+/// The exact source expression and enclosing structural axiom.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElClassViolation<'a, L = OwlLiteral, B = BlankNodeId> {
+    pub axiom: &'a Axiom<L, B>,
+    pub expression: &'a ClassExpression<L, B>,
+    pub condition: ElClassCondition,
+}
+
+/// Find the first local OWL 2 EL class-expression violation.
+///
+/// Checks the class grammar in sections 2.2.1 through 2.2.3 and 6.1 of OWL 2
+/// Profiles (Second Edition). Data ranges, object properties and individuals
+/// outside class expressions, axiom forms, and global conditions are separate
+/// checks. Exactly one source occurrence is required in an object enumeration.
+pub fn check_el_class_expressions<L, B>(axiom: &Axiom<L, B>) -> Option<ElClassViolation<'_, L, B>> {
+    match axiom {
+        Axiom::SubClassOf {
+            sub_class,
+            super_class,
+            ..
+        } => check_expression(axiom, std::slice::from_ref(sub_class))
+            .or_else(|| check_expression(axiom, std::slice::from_ref(super_class))),
+        Axiom::EquivalentClasses { classes, .. } | Axiom::DisjointClasses { classes, .. } => {
+            check_expression(axiom, classes)
+        }
+        Axiom::ObjectPropertyDomain { domain, .. } | Axiom::DataPropertyDomain { domain, .. } => {
+            check_expression(axiom, std::slice::from_ref(domain))
+        }
+        Axiom::ObjectPropertyRange { range, .. } => {
+            check_expression(axiom, std::slice::from_ref(range))
+        }
+        Axiom::HasKey { class, .. } | Axiom::ClassAssertion { class, .. } => {
+            check_expression(axiom, std::slice::from_ref(class))
+        }
+        _ => None,
+    }
+}
+
+fn check_expression<'a, L, B>(
+    axiom: &'a Axiom<L, B>,
+    roots: &'a [ClassExpression<L, B>],
+) -> Option<ElClassViolation<'a, L, B>> {
+    let mut stack = vec![roots.iter()];
+    while let Some(cursor) = stack.last_mut() {
+        let Some(expression) = cursor.next() else {
+            stack.pop();
+            continue;
+        };
+        let condition = match expression {
+            ClassExpression::Named(_)
+            | ClassExpression::DataSomeValuesFrom { .. }
+            | ClassExpression::DataHasValue { .. } => continue,
+            ClassExpression::ObjectIntersectionOf(operands) => {
+                stack.push(operands.iter());
+                continue;
+            }
+            ClassExpression::ObjectOneOf(individuals) => match individuals.as_slice() {
+                [Individual::Named(_)] => continue,
+                [Individual::Anonymous(_)] => ElClassCondition::AnonymousIndividual,
+                _ => ElClassCondition::NominalArity {
+                    actual: individuals.len(),
+                },
+            },
+            ClassExpression::ObjectSomeValuesFrom { property, filler } => {
+                if matches!(property, ObjectPropertyExpression::InverseOf(_)) {
+                    ElClassCondition::InverseObjectProperty
+                } else {
+                    stack.push(std::slice::from_ref(filler.as_ref()).iter());
+                    continue;
+                }
+            }
+            ClassExpression::ObjectHasValue {
+                property,
+                individual,
+            } => {
+                if matches!(property, ObjectPropertyExpression::InverseOf(_)) {
+                    ElClassCondition::InverseObjectProperty
+                } else if matches!(individual, Individual::Anonymous(_)) {
+                    ElClassCondition::AnonymousIndividual
+                } else {
+                    continue;
+                }
+            }
+            ClassExpression::ObjectHasSelf { property } => {
+                if matches!(property, ObjectPropertyExpression::InverseOf(_)) {
+                    ElClassCondition::InverseObjectProperty
+                } else {
+                    continue;
+                }
+            }
+            _ => ElClassCondition::DisallowedKind(expression.kind()),
+        };
+        return Some(ElClassViolation {
+            axiom,
+            expression,
+            condition,
+        });
+    }
+    None
+}

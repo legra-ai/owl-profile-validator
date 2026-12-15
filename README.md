@@ -13,6 +13,11 @@ axiom. Nested superclass intersections use a cursor per open intersection.
 Data range operands and individual forms have separate rules and remain outside
 this check.
 
+`check_el_class_expressions` checks EL class-expression forms, including
+singleton object enumerations and named individuals and object properties
+inside class expressions. It returns the exact offending expression and axiom.
+It checks nested values iteratively with a cursor per open expression.
+
 An empty result means the selected screen found no violation. Profile
 admission still requires the remaining expression-position rules, entity and
 datatype checks, and global restrictions across the ontology and its imports. The screen abstains on QL
