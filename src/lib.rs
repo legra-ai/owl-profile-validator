@@ -109,3 +109,6 @@ pub use el::{ElClassCondition, ElClassViolation, check_el_class_expressions};
 
 mod rl;
 pub use rl::{RlClassCondition, RlClassPosition, RlClassViolation, check_rl_class_positions};
+
+mod data_range;
+pub use data_range::{DataRangeCondition, DataRangeViolation, check_data_range};
