@@ -138,6 +138,13 @@ pub(crate) fn find_axiom_object_property<L, B>(
     axiom: &Axiom<L, B>,
     predicate: impl Fn(&&ObjectPropertyExpression) -> bool,
 ) -> Option<&ObjectPropertyExpression> {
+    check_direct_object_properties(axiom, |property| predicate(&property).then_some(property))
+}
+
+pub(crate) fn check_direct_object_properties<'a, L, B, V>(
+    axiom: &'a Axiom<L, B>,
+    check: impl Fn(&'a ObjectPropertyExpression) -> Option<V>,
+) -> Option<V> {
     use Axiom::*;
     use owl_structural_model::SubObjectPropertyExpression;
 
@@ -154,7 +161,7 @@ pub(crate) fn find_axiom_object_property<L, B>(
             return sub
                 .iter()
                 .chain(std::iter::once(super_property))
-                .find(predicate);
+                .find_map(check);
         }
         FunctionalObjectProperty { property, .. }
         | InverseFunctionalObjectProperty { property, .. }
@@ -173,7 +180,7 @@ pub(crate) fn find_axiom_object_property<L, B>(
         HasKey { properties, .. } => properties.object_properties(),
         _ => return None,
     };
-    operands.iter().find(predicate)
+    operands.iter().find_map(check)
 }
 
 fn is_inverse(expression: &&ObjectPropertyExpression) -> bool {

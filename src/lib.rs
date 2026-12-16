@@ -165,6 +165,7 @@ pub use reserved_vocabulary::{
 
 mod annotation_declarations;
 pub use annotation_declarations::{
-    AnnotationDeclarationWorkLimit, MissingAnnotationPropertyDeclaration,
-    check_annotation_property_declarations,
+    AnnotationDeclarationWorkLimit, EntityDeclarationWorkLimit,
+    MissingAnnotationPropertyDeclaration, MissingEntityDeclaration,
+    check_annotation_property_declarations, check_entity_declarations,
 };

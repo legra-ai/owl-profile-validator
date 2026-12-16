@@ -141,3 +141,12 @@ annotation. The work budget counts axiom visits in both passes and visits to
 nested annotations. Ontology-level annotations and other entity roles are
 outside this axiom-closure check. See
 [OWL 2 Structural Specification §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL).
+
+`check_entity_declarations` applies one declaration index and one use scan
+to classes, object properties, data properties, and annotation properties.
+It checks direct axiom operands, property chains and keys, nested class
+restrictions, and axiom annotations. It reports the first missing declaration
+from the complete caller-supplied closure and counts nested work against
+the same budget. Built-in declarations are implicit. The annotation-only
+entry point keeps its existing scope and budget. Datatype declaration usage
+and ontology-level annotations remain separate.
