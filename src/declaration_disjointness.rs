@@ -169,7 +169,11 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for DeclarationDisjointness {
     type Violation = DeclarationConflict;
     type Error = DeclarationLimit;
 
-    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+    async fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<L, B>,
+    ) -> Result<(), Self::Error> {
         self.budget.visit()?;
         if let Axiom::Declaration { entity, .. } = axiom {
             self.conflict = self.declare(position, entity);
@@ -181,7 +185,7 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for DeclarationDisjointness {
         self.conflict.is_some()
     }
 
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self.conflict)
     }
 }

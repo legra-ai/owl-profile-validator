@@ -23,7 +23,7 @@ fn is_reserved(iri: &str) -> bool {
 
 /// Check the ontology and then version IRI under OWL 2 Structural
 /// Specification §§2.4 and 3.1. Neither position has built-in exceptions.
-pub fn check_reserved_ontology_iri(id: &OntologyId) -> Option<OntologyIriPosition> {
+pub async fn check_reserved_ontology_iri(id: &OntologyId) -> Option<OntologyIriPosition> {
     if id
         .ontology_iri()
         .is_some_and(|iri| is_reserved(iri.as_str()))
@@ -42,7 +42,7 @@ pub fn check_reserved_ontology_iri(id: &OntologyId) -> Option<OntologyIriPositio
 /// Return the entity when its IRI violates the OWL 2 DL reserved vocabulary
 /// rule for its role under OWL 2 Structural Specification §§5.1–5.6.
 /// Pass actual entity operands, whose roles are known from structural syntax.
-pub fn check_reserved_entity(entity: &Entity) -> Option<&Entity> {
+pub async fn check_reserved_entity(entity: &Entity) -> Option<&Entity> {
     (is_reserved(entity.iri().as_str())
         && builtin_kind(entity.iri().as_str()) != Some(entity.kind()))
     .then_some(entity)
@@ -81,10 +81,14 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for ReservedDeclarations {
     type Violation = ReservedDeclaration;
     type Error = DeclarationLimit;
 
-    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+    async fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<L, B>,
+    ) -> Result<(), Self::Error> {
         self.budget.visit()?;
         if let Axiom::Declaration { entity, .. } = axiom
-            && let Some(entity) = check_reserved_entity(entity)
+            && let Some(entity) = check_reserved_entity(entity).await
         {
             self.found = Some(ReservedDeclaration {
                 position,
@@ -98,7 +102,7 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for ReservedDeclarations {
         self.found.is_some()
     }
 
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self.found)
     }
 }

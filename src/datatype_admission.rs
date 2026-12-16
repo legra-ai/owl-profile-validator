@@ -105,7 +105,7 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAdmission {
     type Violation = UndefinedDatatype;
     type Error = DatatypeAdmissionWorkLimit;
 
-    fn observe(
+    async fn observe(
         &mut self,
         position: AxiomPosition,
         axiom: &Axiom<OwlLiteral, B>,
@@ -157,7 +157,7 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAdmission {
         found.map_or(Ok(()), Err)
     }
 
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self
             .occurrences
             .earliest(|datatype| !self.defined.contains(datatype.as_str()))

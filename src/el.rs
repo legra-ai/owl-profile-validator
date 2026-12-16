@@ -5,6 +5,8 @@ use owl_structural_model::{
     OwlLiteral,
 };
 
+use crate::cooperative::Cooperation;
+
 /// A failed rule in the OWL 2 EL class-expression grammar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ElClassCondition {
@@ -28,40 +30,46 @@ pub struct ElClassViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// Profiles (Second Edition). Data ranges, object properties and individuals
 /// outside class expressions, axiom forms, and global conditions are separate
 /// checks. Exactly one source occurrence is required in an object enumeration.
-pub fn check_el_class_expressions<L, B>(axiom: &Axiom<L, B>) -> Option<ElClassViolation<'_, L, B>> {
+pub async fn check_el_class_expressions<L, B>(
+    axiom: &Axiom<L, B>,
+) -> Option<ElClassViolation<'_, L, B>> {
     match axiom {
         Axiom::SubClassOf {
             sub_class,
             super_class,
             ..
-        } => check_expression(axiom, std::slice::from_ref(sub_class))
-            .or_else(|| check_expression(axiom, std::slice::from_ref(super_class))),
+        } => match check_expression(axiom, std::slice::from_ref(sub_class)).await {
+            Some(violation) => Some(violation),
+            None => check_expression(axiom, std::slice::from_ref(super_class)).await,
+        },
         Axiom::EquivalentClasses { classes, .. } | Axiom::DisjointClasses { classes, .. } => {
-            check_expression(axiom, classes)
+            check_expression(axiom, classes).await
         }
         Axiom::ObjectPropertyDomain { domain, .. } | Axiom::DataPropertyDomain { domain, .. } => {
-            check_expression(axiom, std::slice::from_ref(domain))
+            check_expression(axiom, std::slice::from_ref(domain)).await
         }
         Axiom::ObjectPropertyRange { range, .. } => {
-            check_expression(axiom, std::slice::from_ref(range))
+            check_expression(axiom, std::slice::from_ref(range)).await
         }
         Axiom::HasKey { class, .. } | Axiom::ClassAssertion { class, .. } => {
-            check_expression(axiom, std::slice::from_ref(class))
+            check_expression(axiom, std::slice::from_ref(class)).await
         }
         _ => None,
     }
 }
 
-fn check_expression<'a, L, B>(
+async fn check_expression<'a, L, B>(
     axiom: &'a Axiom<L, B>,
     roots: &'a [ClassExpression<L, B>],
 ) -> Option<ElClassViolation<'a, L, B>> {
+    let mut cooperation = Cooperation::new();
     let mut stack = vec![roots.iter()];
     while let Some(cursor) = stack.last_mut() {
         let Some(expression) = cursor.next() else {
             stack.pop();
             continue;
         };
+        cooperation.tick().await;
         let condition = match expression {
             ClassExpression::Named(_)
             | ClassExpression::DataSomeValuesFrom { .. }
@@ -127,7 +135,7 @@ pub struct ElAxiomObjectPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// Includes chain members and key properties. The class-expression checker
 /// covers nested property expressions. Axiom forms, including
 /// InverseObjectProperties, are checked independently.
-pub fn check_el_axiom_object_properties<L, B>(
+pub async fn check_el_axiom_object_properties<L, B>(
     axiom: &Axiom<L, B>,
 ) -> Option<ElAxiomObjectPropertyViolation<'_, L, B>> {
     let property = find_axiom_object_property(axiom, is_inverse)?;

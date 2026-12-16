@@ -15,8 +15,8 @@ fn some(filler: ClassExpression) -> ClassExpression {
     }
 }
 
-#[test]
-fn an_object_existential_in_subclass_position_requires_owl_thing() {
+#[tokio::test]
+async fn an_object_existential_in_subclass_position_requires_owl_thing() {
     let allowed = ClassExpression::Named(iri("http://www.w3.org/2002/07/owl#Thing"));
     let named = ClassExpression::Named(iri("urn:C"));
     let mut axiom = Axiom::SubClassOf {
@@ -24,12 +24,12 @@ fn an_object_existential_in_subclass_position_requires_owl_thing() {
         super_class: some(named.clone()),
         annotations: Default::default(),
     };
-    assert!(check_ql_class_positions(&axiom).is_none());
+    assert!(check_ql_class_positions(&axiom).await.is_none());
     let Axiom::SubClassOf { sub_class, .. } = &mut axiom else {
         unreachable!()
     };
     *sub_class = some(named);
-    let violation = check_ql_class_positions(&axiom).unwrap();
+    let violation = check_ql_class_positions(&axiom).await.unwrap();
     assert_eq!(violation.position, QlClassPosition::SubClass);
     assert_eq!(
         violation.condition,
@@ -38,8 +38,8 @@ fn an_object_existential_in_subclass_position_requires_owl_thing() {
     assert!(std::ptr::eq(violation.axiom, &axiom));
 }
 
-#[test]
-fn a_superclass_complement_switches_its_operand_to_subclass_grammar() {
+#[tokio::test]
+async fn a_superclass_complement_switches_its_operand_to_subclass_grammar() {
     let named = ClassExpression::Named(iri("urn:C"));
     let union = ClassExpression::ObjectUnionOf(
         OperandSet::try_new(vec![named.clone(), ClassExpression::Named(iri("urn:D"))]).unwrap(),
@@ -52,7 +52,7 @@ fn a_superclass_complement_switches_its_operand_to_subclass_grammar() {
         ),
         annotations: Default::default(),
     };
-    let violation = check_ql_class_positions(&axiom).unwrap();
+    let violation = check_ql_class_positions(&axiom).await.unwrap();
     assert_eq!(violation.position, QlClassPosition::SubClass);
     assert_eq!(
         violation.condition,
@@ -64,8 +64,8 @@ fn a_superclass_complement_switches_its_operand_to_subclass_grammar() {
     );
 }
 
-#[test]
-fn class_assertions_are_named_even_when_an_expression_fits_subclass_grammar() {
+#[tokio::test]
+async fn class_assertions_are_named_even_when_an_expression_fits_subclass_grammar() {
     let class = some(ClassExpression::Named(iri(
         "http://www.w3.org/2002/07/owl#Thing",
     )));
@@ -74,7 +74,7 @@ fn class_assertions_are_named_even_when_an_expression_fits_subclass_grammar() {
         individual: Individual::Named(iri("urn:individual")),
         annotations: Default::default(),
     };
-    let violation = check_ql_class_positions(&axiom).unwrap();
+    let violation = check_ql_class_positions(&axiom).await.unwrap();
     assert_eq!(violation.position, QlClassPosition::Assertion);
     assert_eq!(
         violation.condition,
@@ -82,8 +82,8 @@ fn class_assertions_are_named_even_when_an_expression_fits_subclass_grammar() {
     );
 }
 
-#[test]
-fn an_object_existential_in_superclass_position_requires_a_named_filler() {
+#[tokio::test]
+async fn an_object_existential_in_superclass_position_requires_a_named_filler() {
     let named = ClassExpression::Named(iri("urn:C"));
     let compound = ClassExpression::ObjectComplementOf(Box::new(named.clone()));
     let axiom = Axiom::DataPropertyDomain {
@@ -91,7 +91,7 @@ fn an_object_existential_in_superclass_position_requires_a_named_filler() {
         domain: some(compound),
         annotations: Default::default(),
     };
-    let violation = check_ql_class_positions(&axiom).unwrap();
+    let violation = check_ql_class_positions(&axiom).await.unwrap();
     assert_eq!(violation.position, QlClassPosition::SuperClass);
     assert_eq!(violation.condition, QlClassCondition::ExpectedNamedFiller);
     assert_eq!(

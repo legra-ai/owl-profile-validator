@@ -77,7 +77,7 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeDefinitionOrder {
     type Violation = DatatypeDefinitionCycle;
     type Error = DatatypeOrderWorkLimit;
 
-    fn observe(
+    async fn observe(
         &mut self,
         position: AxiomPosition,
         axiom: &Axiom<OwlLiteral, B>,
@@ -106,7 +106,7 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeDefinitionOrder {
         })
     }
 
-    fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
         let budget = &mut self.budget;
         let dependencies = &self.dependencies;
         // bounded: depth-first search state holds datatype IRIs only.

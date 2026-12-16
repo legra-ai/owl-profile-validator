@@ -12,8 +12,8 @@ fn iri(text: &str) -> Iri<String> {
     Iri::parse_owned(text.to_owned()).unwrap()
 }
 
-#[test]
-fn checks_four_reserved_namespaces_and_role_specific_exceptions() {
+#[tokio::test]
+async fn checks_four_reserved_namespaces_and_role_specific_exceptions() {
     use EntityKind::*;
     for (kind, value) in [
         (Class, "http://www.w3.org/1999/02/22-rdf-syntax-ns#invented"),
@@ -31,7 +31,7 @@ fn checks_four_reserved_namespaces_and_role_specific_exceptions() {
     ] {
         let entity = Entity::new(kind, iri(value));
         assert!(std::ptr::eq(
-            check_reserved_entity(&entity).unwrap(),
+            check_reserved_entity(&entity).await.unwrap(),
             &entity
         ));
     }
@@ -59,7 +59,10 @@ fn checks_four_reserved_namespaces_and_role_specific_exceptions() {
         (NamedIndividual, "http://www.w3.org/2002/07/owl/example"),
         (NamedIndividual, "https://www.w3.org/2002/07/owl#Thing"),
     ] {
-        assert_eq!(check_reserved_entity(&Entity::new(kind, iri(value))), None);
+        assert_eq!(
+            check_reserved_entity(&Entity::new(kind, iri(value))).await,
+            None
+        );
     }
 }
 
@@ -86,8 +89,8 @@ async fn scans_declarations_in_order_and_charges_every_axiom() {
     );
 }
 
-#[test]
-fn ontology_and_version_names_have_no_built_in_exemptions() {
+#[tokio::test]
+async fn ontology_and_version_names_have_no_built_in_exemptions() {
     let exact_builtin = "http://www.w3.org/2002/07/owl#Thing";
     for (id, result) in [
         (OntologyId::anonymous(), None),
@@ -108,6 +111,6 @@ fn ontology_and_version_names_have_no_built_in_exemptions() {
             Some(OntologyIriPosition::Ontology),
         ),
     ] {
-        assert_eq!(check_reserved_ontology_iri(&id), result);
+        assert_eq!(check_reserved_ontology_iri(&id).await, result);
     }
 }

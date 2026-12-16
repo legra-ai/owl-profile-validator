@@ -9,8 +9,8 @@ fn iri(value: &str) -> Iri<String> {
     Iri::parse_owned(value.to_owned()).unwrap()
 }
 
-#[test]
-fn reports_the_exact_inverse_in_an_ordered_chain() {
+#[tokio::test]
+async fn reports_the_exact_inverse_in_an_ordered_chain() {
     let named = ObjectPropertyExpression::named(iri("urn:p"));
     let inverse = ObjectPropertyExpression::inverse_of(iri("urn:q"));
     let axiom = Axiom::<(), u32>::SubObjectPropertyOf {
@@ -20,7 +20,7 @@ fn reports_the_exact_inverse_in_an_ordered_chain() {
         super_property: named.clone(),
         annotations: Default::default(),
     };
-    let violation = check_el_axiom_object_properties(&axiom).unwrap();
+    let violation = check_el_axiom_object_properties(&axiom).await.unwrap();
     assert!(std::ptr::eq(violation.axiom, &axiom));
     let Axiom::SubObjectPropertyOf {
         sub_property: SubObjectPropertyExpression::Chain(operands),
@@ -36,13 +36,16 @@ fn reports_the_exact_inverse_in_an_ordered_chain() {
         annotations: Default::default(),
     };
     assert_eq!(
-        check_el_axiom_object_properties(&axiom).unwrap().property,
+        check_el_axiom_object_properties(&axiom)
+            .await
+            .unwrap()
+            .property,
         &inverse
     );
 }
 
-#[test]
-fn checks_keys_and_direct_assertion_properties() {
+#[tokio::test]
+async fn checks_keys_and_direct_assertion_properties() {
     let inverse = ObjectPropertyExpression::inverse_of(iri("urn:p"));
     let axiom = Axiom::<(), u32>::HasKey {
         class: ClassExpression::Named(iri("urn:C")),
@@ -50,7 +53,10 @@ fn checks_keys_and_direct_assertion_properties() {
         annotations: Default::default(),
     };
     assert_eq!(
-        check_el_axiom_object_properties(&axiom).unwrap().property,
+        check_el_axiom_object_properties(&axiom)
+            .await
+            .unwrap()
+            .property,
         &inverse
     );
     for property in [inverse, ObjectPropertyExpression::named(iri("urn:p"))] {
@@ -61,7 +67,7 @@ fn checks_keys_and_direct_assertion_properties() {
             Individual::Named(iri("urn:b")),
         );
         assert_eq!(
-            check_el_axiom_object_properties(&axiom).is_some(),
+            check_el_axiom_object_properties(&axiom).await.is_some(),
             expected_violation
         );
     }

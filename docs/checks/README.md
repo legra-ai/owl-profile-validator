@@ -7,7 +7,7 @@ permalink: /checks/
 
 # The checks
 
-Local checks are functions named `check_…` that judge one axiom. Global checks
+Local checks are `async` functions named `check_…` that judge one axiom. Global checks
 are types such as `EntityDeclarationCoverage` that implement `ClosureCheck` and
 stream the whole closure (see [Getting started](../getting-started.md)). They
 are grouped here by topic. Each page explains the rule in plain words first,

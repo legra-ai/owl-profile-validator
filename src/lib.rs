@@ -39,7 +39,7 @@ pub struct AxiomFormViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// while the grammar omits it. This check abstains on that form for QL.
 /// Operand expressions, datatype and entity restrictions, and ontology-wide
 /// conditions require separate checks.
-pub fn check_axiom_form<L, B>(
+pub async fn check_axiom_form<L, B>(
     profile: Profile,
     axiom: &Axiom<L, B>,
 ) -> Option<AxiomFormViolation<'_, L, B>> {
@@ -188,6 +188,7 @@ pub use declaration_index::AnnotationOrdinal;
 
 mod first_occurrence;
 
+mod cooperative;
 mod scan;
 pub use scan::{AxiomPosition, ClosureCheck, ScanError};
 

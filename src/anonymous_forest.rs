@@ -91,7 +91,7 @@ impl<L, B: Clone + Eq + Hash> ClosureCheck<ScopedAxiom<L, B>> for AnonymousIndiv
     type Violation = AnonymousForestViolation;
     type Error = DocumentScanError<AnonymousForestWorkLimit>;
 
-    fn observe(
+    async fn observe(
         &mut self,
         position: AxiomPosition,
         scoped: &ScopedAxiom<L, B>,
@@ -135,7 +135,7 @@ impl<L, B: Clone + Eq + Hash> ClosureCheck<ScopedAxiom<L, B>> for AnonymousIndiv
         self.found.is_some()
     }
 
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self.found)
     }
 }

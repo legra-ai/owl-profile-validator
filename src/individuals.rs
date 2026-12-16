@@ -16,7 +16,7 @@ pub struct AssertionIndividualViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// Individual production to named individuals in EL and QL. Expect a separate
 /// axiom-form check, for instance for negative assertions in QL. Individuals
 /// inside class expressions and annotation operands are outside this check.
-pub fn check_assertion_individuals<L, B>(
+pub async fn check_assertion_individuals<L, B>(
     profile: Profile,
     axiom: &Axiom<L, B>,
 ) -> Option<AssertionIndividualViolation<'_, L, B>> {

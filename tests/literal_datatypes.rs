@@ -13,24 +13,28 @@ fn boolean() -> OwlLiteral {
     OwlLiteral::typed("true", iri("http://www.w3.org/2001/XMLSchema#boolean")).unwrap()
 }
 
-fn verify(axiom: &Axiom<OwlLiteral, u32>) {
+async fn verify(axiom: &Axiom<OwlLiteral, u32>) {
     for profile in [Profile::El, Profile::Ql] {
-        let violation = check_axiom_literal_datatypes(profile, axiom).unwrap();
+        let violation = check_axiom_literal_datatypes(profile, axiom).await.unwrap();
         assert_eq!(violation.literal, &boolean());
         assert!(std::ptr::eq(violation.axiom, axiom));
     }
-    assert!(check_axiom_literal_datatypes(Profile::Rl, axiom).is_none());
+    assert!(
+        check_axiom_literal_datatypes(Profile::Rl, axiom)
+            .await
+            .is_none()
+    );
 }
 
-#[test]
-fn checks_literals_in_assertions_and_nested_class_values() {
+#[tokio::test]
+async fn checks_literals_in_assertions_and_nested_class_values() {
     let axiom = Axiom::NegativeDataPropertyAssertion {
         property: iri("urn:p"),
         source: Individual::<u32>::Named(iri("urn:i")),
         value: boolean(),
         annotations: AxiomAnnotations::empty(),
     };
-    verify(&axiom);
+    verify(&axiom).await;
     let axiom = Axiom::class_assertion(
         ClassExpression::ObjectSomeValuesFrom {
             property: ObjectPropertyExpression::Named(iri("urn:p")),
@@ -41,11 +45,11 @@ fn checks_literals_in_assertions_and_nested_class_values() {
         },
         Individual::Named(iri("urn:i")),
     );
-    verify(&axiom);
+    verify(&axiom).await;
 }
 
-#[test]
-fn checks_enumerations_and_facet_values_inside_data_ranges() {
+#[tokio::test]
+async fn checks_enumerations_and_facet_values_inside_data_ranges() {
     let axiom = Axiom::DataPropertyRange {
         property: iri("urn:p"),
         range: DataRange::data_intersection_of(vec![
@@ -61,11 +65,11 @@ fn checks_enumerations_and_facet_values_inside_data_ranges() {
         .unwrap(),
         annotations: AxiomAnnotations::empty(),
     };
-    verify(&axiom);
+    verify(&axiom).await;
 }
 
-#[test]
-fn checks_nested_axiom_annotations() {
+#[tokio::test]
+async fn checks_nested_axiom_annotations() {
     let label = iri("urn:label");
     let nested = Annotation::new(label.clone(), AnnotationValue::Literal(boolean()));
     let outer = Annotation::new(label, AnnotationValue::Iri(iri("urn:i")))
@@ -75,5 +79,5 @@ fn checks_nested_axiom_annotations() {
         Individual::Named(iri("urn:i")),
     )
     .with_annotations(AxiomAnnotations::new(vec![outer]));
-    verify(&axiom);
+    verify(&axiom).await;
 }

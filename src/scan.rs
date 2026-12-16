@@ -6,6 +6,8 @@ use std::{fmt, future::poll_fn, pin::pin};
 
 use futures_core::Stream;
 
+use crate::cooperative::Cooperation;
+
 /// The zero-based ordinal of an item in the scanned input stream.
 ///
 /// Diagnostics name the offending axiom by this position instead of borrowing
@@ -72,6 +74,9 @@ impl<S: std::error::Error, C: std::error::Error> std::error::Error for ScanError
 
 /// A check over a whole axiom closure that consumes its input one item at a
 /// time and never retains the items themselves.
+///
+/// Every step is asynchronous: an implementation may consult a store or an
+/// index that has to reload evicted data before it can answer.
 pub trait ClosureCheck<Item> {
     /// The owned evidence of the first violation.
     type Violation;
@@ -83,7 +88,11 @@ pub trait ClosureCheck<Item> {
     /// # Errors
     ///
     /// Returns the check's error when it cannot reach a verdict.
-    fn observe(&mut self, position: AxiomPosition, item: &Item) -> Result<(), Self::Error>;
+    fn observe(
+        &mut self,
+        position: AxiomPosition,
+        item: &Item,
+    ) -> impl Future<Output = Result<(), Self::Error>>;
 
     /// True once further items cannot change the verdict.
     fn is_decided(&self) -> bool {
@@ -95,13 +104,14 @@ pub trait ClosureCheck<Item> {
     /// # Errors
     ///
     /// Returns the check's error when it cannot reach a verdict.
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error>;
+    fn finish(self) -> impl Future<Output = Result<Option<Self::Violation>, Self::Error>>;
 
     /// Pull the closure from `items` one item at a time and return the verdict.
     ///
     /// The next item is requested only after the previous one has been
     /// observed and dropped, and pulling stops as soon as the verdict is
-    /// decided.
+    /// decided. The scan hands control back to the executor at a fixed
+    /// interval, even when the stream always has its next item ready.
     fn scan<S, E>(
         mut self,
         items: S,
@@ -113,15 +123,19 @@ pub trait ClosureCheck<Item> {
         async move {
             let mut items = pin!(items);
             let mut position = AxiomPosition::FIRST;
+            let mut cooperation = Cooperation::new();
             while !self.is_decided() {
                 let Some(item) = poll_fn(|context| items.as_mut().poll_next(context)).await else {
                     break;
                 };
                 let item = item.map_err(ScanError::Source)?;
-                self.observe(position, &item).map_err(ScanError::Check)?;
+                self.observe(position, &item)
+                    .await
+                    .map_err(ScanError::Check)?;
                 position = position.next();
+                cooperation.tick().await;
             }
-            self.finish().map_err(ScanError::Check)
+            self.finish().await.map_err(ScanError::Check)
         }
     }
 }

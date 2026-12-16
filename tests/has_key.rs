@@ -48,21 +48,21 @@ async fn keys_may_use_non_simple_properties_in_owl_2_dl() -> Result<(), Property
     Ok(())
 }
 
-#[test]
-fn profile_key_rules() {
+#[tokio::test]
+async fn profile_key_rules() {
     let key = |class| Axiom::<(), u32>::HasKey {
         class,
         properties: KeyProperties::try_new(vec![role("urn:p")], Vec::new()).unwrap(),
         annotations: AxiomAnnotations::empty(),
     };
     let named = key(ClassExpression::Named(iri("urn:C")));
-    assert!(check_axiom_form(Profile::Ql, &named).is_some());
-    assert!(check_axiom_form(Profile::El, &named).is_none());
-    assert!(check_axiom_form(Profile::Rl, &named).is_none());
+    assert!(check_axiom_form(Profile::Ql, &named).await.is_some());
+    assert!(check_axiom_form(Profile::El, &named).await.is_none());
+    assert!(check_axiom_form(Profile::Rl, &named).await.is_none());
     let complement = key(ClassExpression::ObjectComplementOf(Box::new(
         ClassExpression::Named(iri("urn:C")),
     )));
-    assert!(check_rl_class_positions(&complement).is_some());
+    assert!(check_rl_class_positions(&complement).await.is_some());
     let union = key(ClassExpression::ObjectUnionOf(
         OperandSet::try_new(vec![
             ClassExpression::Named(iri("urn:A")),
@@ -70,5 +70,5 @@ fn profile_key_rules() {
         ])
         .unwrap(),
     ));
-    assert!(check_rl_class_positions(&union).is_none());
+    assert!(check_rl_class_positions(&union).await.is_none());
 }

@@ -110,7 +110,7 @@ impl<L: Clone + Eq + Hash, B: Clone + Eq + Hash> ClosureCheck<ScopedAxiom<L, B>>
     type Violation = AnonymousGraphViolation<B>;
     type Error = GraphError;
 
-    fn observe(
+    async fn observe(
         &mut self,
         position: AxiomPosition,
         scoped: &ScopedAxiom<L, B>,
@@ -136,7 +136,7 @@ impl<L: Clone + Eq + Hash, B: Clone + Eq + Hash> ClosureCheck<ScopedAxiom<L, B>>
         self.found.is_some()
     }
 
-    fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
         if self.found.is_some() {
             return Ok(self.found);
         }

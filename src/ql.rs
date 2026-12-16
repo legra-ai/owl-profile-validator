@@ -2,6 +2,8 @@
 
 use owl_structural_model::{Axiom, BlankNodeId, ClassExpression, ClassExpressionKind, OwlLiteral};
 
+use crate::cooperative::Cooperation;
+
 /// The class grammar required at the offending position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QlClassPosition {
@@ -33,22 +35,32 @@ pub struct QlClassViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// screen checks class syntax only. Use the axiom-form screen separately.
 /// Datatypes, data range operands, individual forms and global restrictions
 /// are outside this check.
-pub fn check_ql_class_positions<L, B>(axiom: &Axiom<L, B>) -> Option<QlClassViolation<'_, L, B>> {
+pub async fn check_ql_class_positions<L, B>(
+    axiom: &Axiom<L, B>,
+) -> Option<QlClassViolation<'_, L, B>> {
     match axiom {
         Axiom::SubClassOf {
             sub_class,
             super_class,
             ..
-        } => check_subclass(axiom, sub_class).or_else(|| check_superclass(axiom, super_class)),
+        } => match check_subclass(axiom, sub_class) {
+            Some(violation) => Some(violation),
+            None => check_superclass(axiom, super_class).await,
+        },
         Axiom::EquivalentClasses { classes, .. } | Axiom::DisjointClasses { classes, .. } => {
-            classes
-                .iter()
-                .find_map(|class| check_subclass(axiom, class))
+            let mut cooperation = Cooperation::new();
+            for class in classes {
+                if let Some(violation) = check_subclass(axiom, class) {
+                    return Some(violation);
+                }
+                cooperation.tick().await;
+            }
+            None
         }
         Axiom::ObjectPropertyDomain { domain, .. } | Axiom::DataPropertyDomain { domain, .. } => {
-            check_superclass(axiom, domain)
+            check_superclass(axiom, domain).await
         }
-        Axiom::ObjectPropertyRange { range, .. } => check_superclass(axiom, range),
+        Axiom::ObjectPropertyRange { range, .. } => check_superclass(axiom, range).await,
         Axiom::ClassAssertion { class, .. } if !matches!(class, ClassExpression::Named(_)) => {
             Some(QlClassViolation {
                 axiom,
@@ -83,17 +95,19 @@ fn check_subclass<'a, L, B>(
     })
 }
 
-fn check_superclass<'a, L, B>(
+async fn check_superclass<'a, L, B>(
     axiom: &'a Axiom<L, B>,
     class: &'a ClassExpression<L, B>,
 ) -> Option<QlClassViolation<'a, L, B>> {
     // Each open intersection needs one cursor regardless of its width.
+    let mut cooperation = Cooperation::new();
     let mut stack = vec![std::slice::from_ref(class).iter()];
     while let Some(cursor) = stack.last_mut() {
         let Some(class) = cursor.next() else {
             stack.pop();
             continue;
         };
+        cooperation.tick().await;
         let (expression, condition) = match class {
             ClassExpression::Named(_) | ClassExpression::DataSomeValuesFrom { .. } => continue,
             ClassExpression::ObjectIntersectionOf(operands) => {

@@ -6,8 +6,8 @@ fn iri(value: &str) -> Iri<String> {
     Iri::parse_owned(value.to_owned()).unwrap()
 }
 
-#[test]
-fn reports_the_exact_nested_ontology_annotation_and_literal() {
+#[tokio::test]
+async fn reports_the_exact_nested_ontology_annotation_and_literal() {
     let literal =
         OwlLiteral::typed("true", iri("http://www.w3.org/2001/XMLSchema#boolean")).unwrap();
     let leaf = Annotation::<OwlLiteral, u32>::new(iri("urn:p"), AnnotationValue::Literal(literal));
@@ -19,7 +19,9 @@ fn reports_the_exact_nested_ontology_annotation_and_literal() {
     let annotations = [root];
     let nested = &annotations[0].annotations().as_slice()[0];
     for profile in [Profile::El, Profile::Ql] {
-        let violation = check_ontology_annotation_literal_datatypes(profile, &annotations).unwrap();
+        let violation = check_ontology_annotation_literal_datatypes(profile, &annotations)
+            .await
+            .unwrap();
         assert_eq!(violation.profile, profile);
         assert!(std::ptr::eq(violation.annotation, nested));
         let AnnotationValue::Literal(value) = nested.value() else {
@@ -27,11 +29,15 @@ fn reports_the_exact_nested_ontology_annotation_and_literal() {
         };
         assert!(std::ptr::eq(violation.literal, value));
     }
-    assert!(check_ontology_annotation_literal_datatypes(Profile::Rl, &annotations).is_none());
+    assert!(
+        check_ontology_annotation_literal_datatypes(Profile::Rl, &annotations)
+            .await
+            .is_none()
+    );
 }
 
-#[test]
-fn checks_all_roots_and_ignores_iri_values() {
+#[tokio::test]
+async fn checks_all_roots_and_ignores_iri_values() {
     let annotations = [
         Annotation::<OwlLiteral, u32>::new(iri("urn:p"), AnnotationValue::Iri(iri("urn:unknown"))),
         Annotation::new(
@@ -39,7 +45,13 @@ fn checks_all_roots_and_ignores_iri_values() {
             AnnotationValue::Literal(OwlLiteral::typed("data", iri("urn:unsupported")).unwrap()),
         ),
     ];
-    assert!(check_ontology_annotation_literal_datatypes(Profile::Rl, &annotations[..1]).is_none());
-    let violation = check_ontology_annotation_literal_datatypes(Profile::Rl, &annotations).unwrap();
+    assert!(
+        check_ontology_annotation_literal_datatypes(Profile::Rl, &annotations[..1])
+            .await
+            .is_none()
+    );
+    let violation = check_ontology_annotation_literal_datatypes(Profile::Rl, &annotations)
+        .await
+        .unwrap();
     assert!(std::ptr::eq(violation.annotation, &annotations[1]));
 }

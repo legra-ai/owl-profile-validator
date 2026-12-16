@@ -12,8 +12,8 @@ fn boolean() -> DataRange<()> {
     DataRange::Datatype(iri("http://www.w3.org/2001/XMLSchema#boolean"))
 }
 
-#[test]
-fn reports_range_in_nested_cardinality_inside_a_class_axiom() {
+#[tokio::test]
+async fn reports_range_in_nested_cardinality_inside_a_class_axiom() {
     let axiom = Axiom::<(), u32>::EquivalentClasses {
         classes: OperandSet::try_new(vec![
             ClassExpression::Named(iri("urn:A")),
@@ -30,18 +30,18 @@ fn reports_range_in_nested_cardinality_inside_a_class_axiom() {
         .unwrap(),
         annotations: Default::default(),
     };
-    let violation = check_axiom_data_ranges(Profile::El, &axiom).unwrap();
+    let violation = check_axiom_data_ranges(Profile::El, &axiom).await.unwrap();
     assert!(std::ptr::eq(violation.axiom, &axiom));
     assert_eq!(violation.violation.range, &boolean());
     assert_eq!(
         violation.violation.condition,
         DataRangeCondition::UnsupportedDatatype
     );
-    assert!(check_axiom_data_ranges(Profile::Rl, &axiom).is_none());
+    assert!(check_axiom_data_ranges(Profile::Rl, &axiom).await.is_none());
 }
 
-#[test]
-fn checks_direct_ranges_in_property_and_datatype_definition_axioms() {
+#[tokio::test]
+async fn checks_direct_ranges_in_property_and_datatype_definition_axioms() {
     let range = Axiom::<(), u32>::DataPropertyRange {
         property: iri("urn:d"),
         range: boolean(),
@@ -53,7 +53,7 @@ fn checks_direct_ranges_in_property_and_datatype_definition_axioms() {
         annotations: Default::default(),
     };
     for axiom in [&range, &definition] {
-        let violation = check_axiom_data_ranges(Profile::Ql, axiom).unwrap();
+        let violation = check_axiom_data_ranges(Profile::Ql, axiom).await.unwrap();
         assert!(std::ptr::eq(violation.axiom, axiom));
         assert_eq!(violation.violation.range, &boolean());
     }

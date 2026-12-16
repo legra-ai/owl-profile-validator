@@ -20,19 +20,28 @@ build them in code.
 
 ## Two kinds of check
 
-| Kind | Looks at | Shape | Sync or async |
-| --- | --- | --- | --- |
-| **Local** | One axiom | `check_…(profile, &axiom)` function | Synchronous |
-| **Closure** | Every axiom of the imports closure | A type implementing `ClosureCheck` | Async: pulls a `Stream` |
+| Kind | Looks at | Shape |
+| --- | --- | --- |
+| **Local** | One axiom | `check_…(profile, &axiom).await` |
+| **Closure** | Every axiom of the imports closure | A type implementing `ClosureCheck`, pulling a `Stream` |
 
-Local checks are plain functions: they look at one axiom that is already in
-memory and never wait for anything, so there is nothing to make `async`. Call
-them on each axiom as you read it.
+**Every check is `async`.** A real workload can be hundreds of ontologies that
+import one another, far more than fits in memory at once. Parts of it are
+dropped from memory and loaded again when needed, so no check may assume its
+input is already there: any step may have to wait for data to come back. An
+`async` check can wait without blocking the program. Long checks also pause
+now and then on their own, so one very large axiom or a fast stream cannot
+hold up other work running next to it.
 
-Closure checks must see every axiom, and an ontology can be far larger than
-memory. So they never take the whole closure at once: they **pull axioms one
-at a time from an async stream**, keep only small per-name state (for example,
-which names are declared), and stop pulling as soon as the answer is known.
+The library brings no async runtime of its own. Use the one your program
+already has, such as [Tokio](https://tokio.rs).
+
+Local checks look at one axiom. Call them on each axiom as you read it.
+
+Closure checks must see every axiom. They never take the whole closure at
+once: they **pull axioms one at a time from an async stream**, keep only small
+per-name state (for example, which names are declared), and stop pulling as
+soon as the answer is known.
 
 ## Local checks: one axiom at a time
 
@@ -40,11 +49,9 @@ which names are declared), and stop pulling as soon as the answer is known.
 use owl_profile_validator::{Profile, check_axiom_form};
 use owl_structural_model::Axiom;
 
-fn report(axioms: &[Axiom]) {
-    for axiom in axioms {
-        if let Some(violation) = check_axiom_form(Profile::El, axiom) {
-            println!("not allowed in EL: {:?}", violation.condition);
-        }
+async fn report(axiom: &Axiom) {
+    if let Some(violation) = check_axiom_form(Profile::El, axiom).await {
+        println!("not allowed in EL: {:?}", violation.condition);
     }
 }
 ```

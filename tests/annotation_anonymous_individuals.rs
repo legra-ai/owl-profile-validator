@@ -17,8 +17,8 @@ fn label(value: AnnotationValue<(), u32>) -> Annotation<(), u32> {
     Annotation::new(iri("urn:label"), value)
 }
 
-#[test]
-fn el_and_ql_reject_anonymous_annotation_assertion_operands() {
+#[tokio::test]
+async fn el_and_ql_reject_anonymous_annotation_assertion_operands() {
     let subject = TestAxiom::annotation_assertion(
         iri("urn:label"),
         AnnotationSubject::AnonymousIndividual(3),
@@ -30,7 +30,9 @@ fn el_and_ql_reject_anonymous_annotation_assertion_operands() {
         AnnotationValue::AnonymousIndividual(4),
     );
     for profile in [Profile::El, Profile::Ql] {
-        let violation = check_annotation_anonymous_individuals(profile, &subject).unwrap();
+        let violation = check_annotation_anonymous_individuals(profile, &subject)
+            .await
+            .unwrap();
         assert_eq!(violation.profile, profile);
         assert!(std::ptr::eq(violation.axiom, &subject));
         assert_eq!(violation.individual, &3);
@@ -38,19 +40,29 @@ fn el_and_ql_reject_anonymous_annotation_assertion_operands() {
             violation.position,
             AnnotationAnonymousPosition::AssertionSubject
         );
-        let violation = check_annotation_anonymous_individuals(profile, &value).unwrap();
+        let violation = check_annotation_anonymous_individuals(profile, &value)
+            .await
+            .unwrap();
         assert_eq!(violation.individual, &4);
         assert_eq!(
             violation.position,
             AnnotationAnonymousPosition::AssertionValue
         );
     }
-    assert!(check_annotation_anonymous_individuals(Profile::Rl, &subject).is_none());
-    assert!(check_annotation_anonymous_individuals(Profile::Rl, &value).is_none());
+    assert!(
+        check_annotation_anonymous_individuals(Profile::Rl, &subject)
+            .await
+            .is_none()
+    );
+    assert!(
+        check_annotation_anonymous_individuals(Profile::Rl, &value)
+            .await
+            .is_none()
+    );
 }
 
-#[test]
-fn reports_exact_nested_axiom_annotation() {
+#[tokio::test]
+async fn reports_exact_nested_axiom_annotation() {
     let nested = label(AnnotationValue::AnonymousIndividual(9));
     let outer =
         label(AnnotationValue::Literal(())).with_annotations(AxiomAnnotations::new(vec![nested]));
@@ -61,7 +73,9 @@ fn reports_exact_nested_axiom_annotation() {
         ),
         annotations: AxiomAnnotations::new(vec![outer]),
     };
-    let violation = check_annotation_anonymous_individuals(Profile::El, &axiom).unwrap();
+    let violation = check_annotation_anonymous_individuals(Profile::El, &axiom)
+        .await
+        .unwrap();
     assert_eq!(violation.individual, &9);
     let AnnotationAnonymousPosition::Annotation(annotation) = violation.position else {
         panic!("expected annotation position");
@@ -72,8 +86,8 @@ fn reports_exact_nested_axiom_annotation() {
     ));
 }
 
-#[test]
-fn named_operands_and_logical_axioms_pass() {
+#[tokio::test]
+async fn named_operands_and_logical_axioms_pass() {
     let axioms = [
         TestAxiom::annotation_assertion(
             iri("urn:label"),
@@ -87,25 +101,34 @@ fn named_operands_and_logical_axioms_pass() {
     ];
     for axiom in &axioms {
         for profile in [Profile::El, Profile::Ql, Profile::Rl] {
-            assert!(check_annotation_anonymous_individuals(profile, axiom).is_none());
+            assert!(
+                check_annotation_anonymous_individuals(profile, axiom)
+                    .await
+                    .is_none()
+            );
         }
     }
 }
 
-#[test]
-fn ontology_annotations_report_exact_annotation() {
+#[tokio::test]
+async fn ontology_annotations_report_exact_annotation() {
     let annotations = [
         label(AnnotationValue::Literal(())),
         label(AnnotationValue::Literal(())).with_annotations(AxiomAnnotations::new(vec![label(
             AnnotationValue::AnonymousIndividual(5),
         )])),
     ];
-    let violation =
-        check_ontology_annotation_anonymous_individuals(Profile::Ql, &annotations).unwrap();
+    let violation = check_ontology_annotation_anonymous_individuals(Profile::Ql, &annotations)
+        .await
+        .unwrap();
     assert_eq!(violation.individual, &5);
     assert!(std::ptr::eq(
         violation.annotation,
         &annotations[1].annotations().as_slice()[0]
     ));
-    assert!(check_ontology_annotation_anonymous_individuals(Profile::Rl, &annotations).is_none());
+    assert!(
+        check_ontology_annotation_anonymous_individuals(Profile::Rl, &annotations)
+            .await
+            .is_none()
+    );
 }

@@ -24,7 +24,9 @@ breaks the rule, so you can fix it or decide which profile fits your data.
 
 ## In one paragraph
 
-A local check is a plain function: hand it one axiom and it returns nothing
+Every check is `async`, because the ontologies being checked may not fit in
+memory and any step may have to wait for data to be loaded again. A local
+check is an `async` function: hand it one axiom and it returns nothing
 when it finds no problem, or a diagnostic that borrows the offending part of
 that axiom. A global rule is a check value with a work budget that pulls the
 whole closure, imported axioms included, from an asynchronous stream one axiom

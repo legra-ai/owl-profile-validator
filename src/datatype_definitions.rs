@@ -117,7 +117,11 @@ impl<L: Clone + Eq, B: Clone + Eq> ClosureCheck<Axiom<L, B>> for DatatypeDefinit
     type Violation = DatatypeDefinitionViolation;
     type Error = DatatypeDefinitionLimit;
 
-    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+    async fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<L, B>,
+    ) -> Result<(), Self::Error> {
         if self.seen == self.limit {
             return Err(DatatypeDefinitionLimit { limit: self.limit });
         }
@@ -132,7 +136,7 @@ impl<L: Clone + Eq, B: Clone + Eq> ClosureCheck<Axiom<L, B>> for DatatypeDefinit
         self.violation.is_some()
     }
 
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self.violation)
     }
 }

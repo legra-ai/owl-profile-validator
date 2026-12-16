@@ -8,8 +8,8 @@ fn iri(value: &str) -> Iri<String> {
     Iri::parse_owned(value.to_owned()).unwrap()
 }
 
-#[test]
-fn el_and_ql_report_exact_anonymous_assertion_operand() {
+#[tokio::test]
+async fn el_and_ql_report_exact_anonymous_assertion_operand() {
     let named = Individual::Named(iri("urn:i"));
     let anon = Individual::Anonymous(42_u32);
     let axioms = [
@@ -47,16 +47,24 @@ fn el_and_ql_report_exact_anonymous_assertion_operand() {
     ];
     for axiom in &axioms {
         for profile in [Profile::El, Profile::Ql] {
-            let violation = check_assertion_individuals(profile, axiom).unwrap();
+            let violation = check_assertion_individuals(profile, axiom).await.unwrap();
             assert_eq!(violation.profile, profile);
             assert!(std::ptr::eq(violation.axiom, axiom));
             assert_eq!(violation.individual, &anon);
         }
-        assert!(check_assertion_individuals(Profile::Rl, axiom).is_none());
+        assert!(
+            check_assertion_individuals(Profile::Rl, axiom)
+                .await
+                .is_none()
+        );
     }
     let named_assertion =
         Axiom::<(), u32>::class_assertion(ClassExpression::Named(iri("urn:C")), named);
     for profile in [Profile::El, Profile::Ql, Profile::Rl] {
-        assert!(check_assertion_individuals(profile, &named_assertion).is_none());
+        assert!(
+            check_assertion_individuals(profile, &named_assertion)
+                .await
+                .is_none()
+        );
     }
 }
