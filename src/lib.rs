@@ -141,3 +141,8 @@ mod datatype_order;
 pub use datatype_order::{
     DatatypeDefinitionCycle, DatatypeOrderWorkLimit, check_datatype_definition_order,
 };
+
+mod datatype_definitions;
+pub use datatype_definitions::{
+    DatatypeDefinitionLimit, DatatypeDefinitionViolation, check_datatype_definitions,
+};

@@ -102,3 +102,8 @@ constraint on datatype definitions in a caller-supplied axiom closure. It
 reports cyclic dependencies, including ones through nested data ranges or
 typed literals, and returns an error if its work budget is exhausted.
 Definition uniqueness and datatype admission are separate constraints.
+
+`check_datatype_definitions` checks that the caller-supplied axiom closure
+contains no definition of a built-in datatype and at most one structurally
+distinct definition per custom datatype. Repeated identical closure rows
+count once for uniqueness. The caller supplies an axiom-visit limit.
