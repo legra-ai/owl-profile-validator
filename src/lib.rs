@@ -146,3 +146,8 @@ mod datatype_definitions;
 pub use datatype_definitions::{
     DatatypeDefinitionLimit, DatatypeDefinitionViolation, check_datatype_definitions,
 };
+
+mod defined_datatype_uses;
+pub use defined_datatype_uses::{
+    DefinedDatatypeOperand, DefinedDatatypeUse, check_defined_datatype_uses,
+};

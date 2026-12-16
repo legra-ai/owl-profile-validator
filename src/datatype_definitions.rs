@@ -24,7 +24,7 @@ impl std::fmt::Display for DatatypeDefinitionLimit {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "datatype definition check exceeded {} axioms",
+            "datatype check exceeded {} axiom visits",
             self.limit
         )
     }

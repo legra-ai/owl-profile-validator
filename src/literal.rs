@@ -33,7 +33,7 @@ pub fn check_axiom_literal_datatypes<B>(
     };
     check_axiom_operands(
         axiom,
-        |range| check_range_literals(range, &check),
+        |range| check_range_operands(range, &|_| None, &check),
         check,
         |_| None,
     )
@@ -63,6 +63,19 @@ pub fn check_ontology_annotation_literal_datatypes<B>(
     profile: Profile,
     annotations: &[Annotation<OwlLiteral, B>],
 ) -> Option<AnnotationLiteralDatatypeViolation<'_, B>> {
+    check_annotation_literals(annotations, |annotation, literal| {
+        (!admits_literal(profile, literal)).then_some(AnnotationLiteralDatatypeViolation {
+            profile,
+            annotation,
+            literal,
+        })
+    })
+}
+
+pub(crate) fn check_annotation_literals<'a, B, V>(
+    annotations: &'a [Annotation<OwlLiteral, B>],
+    check: impl Fn(&'a Annotation<OwlLiteral, B>, &'a OwlLiteral) -> Option<V>,
+) -> Option<V> {
     let mut cursors = vec![annotations.iter()];
     while let Some(cursor) = cursors.last_mut() {
         let Some(annotation) = cursor.next() else {
@@ -70,13 +83,9 @@ pub fn check_ontology_annotation_literal_datatypes<B>(
             continue;
         };
         if let AnnotationValue::Literal(literal) = annotation.value()
-            && !admits_literal(profile, literal)
+            && let Some(violation) = check(annotation, literal)
         {
-            return Some(AnnotationLiteralDatatypeViolation {
-                profile,
-                annotation,
-                literal,
-            });
+            return Some(violation);
         }
         if !annotation.annotations().is_empty() {
             cursors.push(annotation.annotations().as_slice().iter());
@@ -98,8 +107,9 @@ pub(crate) fn owl_literal_datatype(literal: &OwlLiteral) -> &str {
     }
 }
 
-fn check_range_literals<'a, V>(
+pub(crate) fn check_range_operands<'a, V>(
     root: &'a DataRange,
+    check_range: &impl Fn(&'a DataRange) -> Option<V>,
     check: &impl Fn(&'a OwlLiteral) -> Option<V>,
 ) -> Option<V> {
     let mut cursors = vec![std::slice::from_ref(root).iter()];
@@ -108,6 +118,9 @@ fn check_range_literals<'a, V>(
             cursors.pop();
             continue;
         };
+        if let Some(violation) = check_range(range) {
+            return Some(violation);
+        }
         let violation = match range {
             DataRange::Datatype(_) => None,
             DataRange::DataIntersectionOf(operands) | DataRange::DataUnionOf(operands) => {
