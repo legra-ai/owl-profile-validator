@@ -56,3 +56,9 @@ These are implementation targets. Conformance will be reported with test evidenc
 - [owl-rdf-mapping](https://github.com/legra-ai/owl-rdf-mapping)
 
 See the [OWL ecosystem map](https://github.com/legra-ai/owl-structural-model/blob/main/ECOSYSTEM.md).
+
+`check_data_range` applies the EL, QL, or RL grammar and predefined datatype
+list to a caller-supplied range. It follows nested intersections and reports
+the first offending range, including an invalid EL enumeration size. Callers
+supply range occurrences from the relevant axioms and class expressions.
+Literal validation and imports-closure constraints require separate checks.

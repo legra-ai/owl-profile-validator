@@ -9,7 +9,7 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
-owl-structural-model = "2.3.27"
+owl-structural-model = "2.3.29"
 
 [dev-dependencies]
-iri-rfc3987 = "0.3.21"
+iri-rfc3987 = "0.3.22"
