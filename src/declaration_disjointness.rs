@@ -52,7 +52,7 @@ fn family(kind: EntityKind) -> Option<TypingFamily> {
     }
 }
 
-fn builtin_kind(entity: &Entity) -> Option<EntityKind> {
+pub(crate) fn builtin_kind(entity: &Entity) -> Option<EntityKind> {
     let iri = entity.iri();
     if let Some(builtin) = BuiltInEntity::from_iri(iri) {
         Some(builtin.entity_kind())

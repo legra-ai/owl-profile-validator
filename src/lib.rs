@@ -156,3 +156,9 @@ mod declaration_disjointness;
 pub use declaration_disjointness::{
     DeclarationConflict, DeclarationLimit, check_declaration_disjointness,
 };
+
+mod reserved_vocabulary;
+pub use reserved_vocabulary::{
+    OntologyIriPosition, check_reserved_declarations, check_reserved_entity,
+    check_reserved_ontology_iri,
+};

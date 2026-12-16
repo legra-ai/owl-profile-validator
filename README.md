@@ -123,3 +123,11 @@ Class and datatype declarations must be disjoint. The check includes implicit
 built-in declarations from Table 5 and allows punning across these families.
 Declaration coverage of entity uses and reserved vocabulary require separate
 checks.
+
+`check_reserved_declarations` returns the first explicit declaration that
+uses an OWL 2 reserved IRI in a disallowed entity role. It takes a caller
+axiom closure and visit budget. Use `check_reserved_entity` when traversing
+other typed entity operands. The matching built-in role remains permitted.
+`check_reserved_ontology_iri` checks ontology and version IRIs, where reserved
+IRIs are excluded even for built-in terms. The namespace and role rules are
+defined in [OWL 2 Structural Specification §§2.4, 3.1 and 5.1–5.6](https://www.w3.org/TR/owl2-syntax/#IRIs).
