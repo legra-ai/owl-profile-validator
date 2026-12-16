@@ -130,6 +130,14 @@ pub struct ElAxiomObjectPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 pub fn check_el_axiom_object_properties<L, B>(
     axiom: &Axiom<L, B>,
 ) -> Option<ElAxiomObjectPropertyViolation<'_, L, B>> {
+    let property = find_axiom_object_property(axiom, is_inverse)?;
+    Some(ElAxiomObjectPropertyViolation { axiom, property })
+}
+
+pub(crate) fn find_axiom_object_property<L, B>(
+    axiom: &Axiom<L, B>,
+    predicate: impl Fn(&&ObjectPropertyExpression) -> bool,
+) -> Option<&ObjectPropertyExpression> {
     use Axiom::*;
     use owl_structural_model::SubObjectPropertyExpression;
 
@@ -143,11 +151,10 @@ pub fn check_el_axiom_object_properties<L, B>(
                 SubObjectPropertyExpression::Property(property) => std::slice::from_ref(property),
                 SubObjectPropertyExpression::Chain(chain) => chain.as_slice(),
             };
-            let property = sub
+            return sub
                 .iter()
                 .chain(std::iter::once(super_property))
-                .find(is_inverse)?;
-            return Some(ElAxiomObjectPropertyViolation { axiom, property });
+                .find(predicate);
         }
         FunctionalObjectProperty { property, .. }
         | InverseFunctionalObjectProperty { property, .. }
@@ -166,8 +173,7 @@ pub fn check_el_axiom_object_properties<L, B>(
         HasKey { properties, .. } => properties.object_properties(),
         _ => return None,
     };
-    let property = operands.iter().find(is_inverse)?;
-    Some(ElAxiomObjectPropertyViolation { axiom, property })
+    operands.iter().find(predicate)
 }
 
 fn is_inverse(expression: &&ObjectPropertyExpression) -> bool {

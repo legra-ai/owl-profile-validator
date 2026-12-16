@@ -127,3 +127,6 @@ pub use literal::{
     AnnotationLiteralDatatypeViolation, LiteralDatatypeViolation, check_axiom_literal_datatypes,
     check_ontology_annotation_literal_datatypes,
 };
+
+mod rl_properties;
+pub use rl_properties::{RlPredefinedPropertyViolation, check_rl_predefined_properties};
