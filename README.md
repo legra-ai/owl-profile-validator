@@ -59,6 +59,7 @@ See the [OWL ecosystem map](https://github.com/legra-ai/owl-structural-model/blo
 
 `check_data_range` applies the EL, QL, or RL grammar and predefined datatype
 list to a caller-supplied range. It follows nested intersections and reports
-the first offending range, including an invalid EL enumeration size. Callers
-supply range occurrences from the relevant axioms and class expressions.
+the first offending range, including an invalid EL enumeration size. Use
+`check_axiom_data_ranges` to find those ranges throughout a complete axiom,
+including ranges inside nested class expressions.
 Literal validation and imports-closure constraints require separate checks.

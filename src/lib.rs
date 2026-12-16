@@ -111,4 +111,7 @@ mod rl;
 pub use rl::{RlClassCondition, RlClassPosition, RlClassViolation, check_rl_class_positions};
 
 mod data_range;
-pub use data_range::{DataRangeCondition, DataRangeViolation, check_data_range};
+pub use data_range::{
+    AxiomDataRangeViolation, DataRangeCondition, DataRangeViolation, check_axiom_data_ranges,
+    check_data_range,
+};

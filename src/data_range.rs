@@ -1,4 +1,6 @@
-use owl_structural_model::{DataRange, DataRangeKind, OwlLiteral};
+use owl_structural_model::{
+    Axiom, BlankNodeId, ClassExpression, DataRange, DataRangeKind, OwlLiteral,
+};
 
 use crate::Profile;
 
@@ -87,4 +89,109 @@ fn admits_datatype(profile: Profile, iri: &str) -> bool {
         ) => profile == Profile::Rl,
         _ => false,
     }
+}
+
+/// The enclosing axiom and exact offending data range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AxiomDataRangeViolation<'a, L = OwlLiteral, B = BlankNodeId> {
+    pub axiom: &'a Axiom<L, B>,
+    pub violation: DataRangeViolation<'a, L>,
+}
+
+/// Apply the local data-range rules to an axiom's explicit ranges, including
+/// ranges nested within class expressions. This does not check the surrounding
+/// class grammar, declared datatype entities, or literal contents.
+pub fn check_axiom_data_ranges<L, B>(
+    profile: Profile,
+    axiom: &Axiom<L, B>,
+) -> Option<AxiomDataRangeViolation<'_, L, B>> {
+    use Axiom::*;
+    let violation = match axiom {
+        DataPropertyRange { range, .. } | DatatypeDefinition { range, .. } => {
+            check_data_range(profile, range)
+        }
+        SubClassOf {
+            sub_class,
+            super_class,
+            ..
+        } => check_class_ranges(profile, std::slice::from_ref(sub_class))
+            .or_else(|| check_class_ranges(profile, std::slice::from_ref(super_class))),
+        EquivalentClasses { classes, .. }
+        | DisjointClasses { classes, .. }
+        | DisjointUnion { classes, .. } => check_class_ranges(profile, classes),
+        ObjectPropertyDomain { domain: class, .. }
+        | ObjectPropertyRange { range: class, .. }
+        | DataPropertyDomain { domain: class, .. }
+        | HasKey { class, .. }
+        | ClassAssertion { class, .. } => check_class_ranges(profile, std::slice::from_ref(class)),
+        Declaration { .. }
+        | SubObjectPropertyOf { .. }
+        | FunctionalObjectProperty { .. }
+        | InverseFunctionalObjectProperty { .. }
+        | ReflexiveObjectProperty { .. }
+        | IrreflexiveObjectProperty { .. }
+        | SymmetricObjectProperty { .. }
+        | AsymmetricObjectProperty { .. }
+        | TransitiveObjectProperty { .. }
+        | EquivalentObjectProperties { .. }
+        | DisjointObjectProperties { .. }
+        | InverseObjectProperties { .. }
+        | SubDataPropertyOf { .. }
+        | EquivalentDataProperties { .. }
+        | DisjointDataProperties { .. }
+        | FunctionalDataProperty { .. }
+        | SameIndividual { .. }
+        | DifferentIndividuals { .. }
+        | ObjectPropertyAssertion { .. }
+        | NegativeObjectPropertyAssertion { .. }
+        | DataPropertyAssertion { .. }
+        | NegativeDataPropertyAssertion { .. }
+        | AnnotationAssertion { .. }
+        | SubAnnotationPropertyOf { .. }
+        | AnnotationPropertyDomain { .. }
+        | AnnotationPropertyRange { .. } => None,
+    }?;
+    Some(AxiomDataRangeViolation { axiom, violation })
+}
+
+fn check_class_ranges<L, B>(
+    profile: Profile,
+    roots: &[ClassExpression<L, B>],
+) -> Option<DataRangeViolation<'_, L>> {
+    use ClassExpression::*;
+    let mut cursors = vec![roots.iter()];
+    while let Some(cursor) = cursors.last_mut() {
+        let Some(expression) = cursor.next() else {
+            cursors.pop();
+            continue;
+        };
+        match expression {
+            ObjectIntersectionOf(operands) | ObjectUnionOf(operands) => {
+                cursors.push(operands.iter());
+            }
+            ObjectComplementOf(filler)
+            | ObjectSomeValuesFrom { filler, .. }
+            | ObjectAllValuesFrom { filler, .. }
+            | ObjectMinCardinality { filler, .. }
+            | ObjectMaxCardinality { filler, .. }
+            | ObjectExactCardinality { filler, .. } => {
+                cursors.push(std::slice::from_ref(filler.as_ref()).iter());
+            }
+            DataSomeValuesFrom { range, .. }
+            | DataAllValuesFrom { range, .. }
+            | DataMinCardinality { range, .. }
+            | DataMaxCardinality { range, .. }
+            | DataExactCardinality { range, .. } => {
+                if let Some(violation) = check_data_range(profile, range) {
+                    return Some(violation);
+                }
+            }
+            Named(_)
+            | ObjectOneOf(_)
+            | ObjectHasValue { .. }
+            | ObjectHasSelf { .. }
+            | DataHasValue { .. } => {}
+        }
+    }
+    None
 }
