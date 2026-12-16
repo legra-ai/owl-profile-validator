@@ -85,3 +85,9 @@ axiom. Use `check_el_class_expressions` for properties nested inside classes.
 object and data properties in declarations, direct axiom operands, and
 nested class restrictions. The diagnostic records the property IRI, its
 entity kind, and the enclosing axiom.
+
+`check_el_chain_ranges` checks the EL global restriction on ranges imposed
+on a property chain's superproperty. The caller supplies the complete axiom
+closure, including imports, and a work budget. The validator follows explicit
+simple subproperty paths and reports the chain and the range axiom that its
+final member fails to satisfy. Work exhaustion yields an error.
