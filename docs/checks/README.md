@@ -28,6 +28,7 @@ page explains the rule in plain words first, then lists the functions.
 | `check_rl_class_positions`, `check_rl_predefined_properties` | | | ✓ | |
 | `check_data_range`, `check_axiom_data_ranges`, `check_axiom_literal_datatypes`, `check_ontology_annotation_literal_datatypes` | ✓ | ✓ | ✓ | |
 | `check_assertion_individuals`, `check_annotation_anonymous_individuals`, `check_ontology_annotation_anonymous_individuals` | ✓ | ✓ | (never reports) | |
+| `check_axiom_literal_lexical_forms`, `check_ontology_annotation_literal_lexical_forms` | ✓ | ✓ | ✓ | ✓ |
 | All global OWL 2 DL checks (declarations, datatype definitions, anonymous graph, simple properties, regularity, `owl:topDataProperty`) | ✓ | ✓ | ✓ | ✓ |
 
 The profiles are restrictions *on top of* OWL 2 DL, so the OWL 2 DL rules apply
@@ -37,5 +38,4 @@ to every profile.
 
 A check that returns nothing found no violation **of its own rule**. Profile
 membership also needs the other rules, including the global restrictions across
-the ontology and its imports. Literal lexical validity (for example, whether
-`"abc"` is a valid `xsd:integer`) is not checked yet.
+the ontology and its imports.

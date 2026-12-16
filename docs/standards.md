@@ -9,14 +9,13 @@ permalink: /standards/
 ## Specifications followed
 
 - [OWL 2 Web Ontology Language Profiles (Second Edition)](https://www.w3.org/TR/owl2-profiles/) — EL, QL, RL grammars.
-- [OWL 2 Structural Specification](https://www.w3.org/TR/owl2-syntax/) — OWL 2 DL global restrictions (§5.8.1, §11.1, §11.2) and reserved vocabulary.
+- [OWL 2 Structural Specification](https://www.w3.org/TR/owl2-syntax/) — OWL 2 DL global restrictions (§5.7, §5.8.1, §11.1, §11.2) and reserved vocabulary.
 
 ## What this library does not do
 
 - **Read files or follow imports.** You supply the axioms and the imports closure.
 - **Reason.** It checks structure, not what a reasoner would conclude. Inference
   conformance has separate acceptance tests.
-- **Validate literal text** against its datatype.
 - **Promise profile membership from one check.** Run all applicable checks;
   see [The checks](checks/README.md).
 
