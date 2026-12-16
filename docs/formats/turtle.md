@@ -72,6 +72,23 @@ ex:hasManager rdfs:range ex:Person .
 - **Ambiguity.** Some triple patterns can be read as more than one axiom, and
   tools may resolve them differently.
 
+## Keeping Turtle diffs small
+
+Large diffs usually come from unstable ordering, not from real changes. Many
+serializers, notably Java ones, write sets in whatever order the program
+happens to hold them (hash or iteration order). Sets include the triples of a
+subject and sets of strings or literals. Re-saving an unchanged ontology can
+then reorder lines, and unlabelled blank nodes get new names each time.
+
+The fix is to sort every set deterministically and to label blank nodes in a
+stable way. Tools such as the EDM Council
+[rdf-toolkit](https://github.com/edmcouncil/rdf-toolkit) do this: they rewrite
+Turtle in a fixed, sorted layout, so a change to an ontology shows up as a
+small, readable git diff. Run one before each commit.
+
+Legra's own serializers aim to always emit a deterministic, sorted order for
+exactly this reason.
+
 ## When to use it
 
 Use Turtle for data, SKOS vocabularies and lightweight RDFS schemas, and for
