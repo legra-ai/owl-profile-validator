@@ -196,3 +196,16 @@ pub use annotation_anonymous::{
     OntologyAnnotationAnonymousViolation, check_annotation_anonymous_individuals,
     check_ontology_annotation_anonymous_individuals,
 };
+
+mod property_hierarchy;
+pub use property_hierarchy::PropertyHierarchyWorkLimit;
+
+mod simple_properties;
+pub use simple_properties::{
+    NonSimplePropertyViolation, SimplePropertyPosition, check_simple_object_properties,
+};
+
+mod property_regularity;
+pub use property_regularity::{
+    IrregularPropertyChain, RegularityCondition, check_property_hierarchy_regularity,
+};
