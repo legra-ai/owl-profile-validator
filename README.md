@@ -91,3 +91,8 @@ on a property chain's superproperty. The caller supplies the complete axiom
 closure, including imports, and a work budget. The validator follows explicit
 simple subproperty paths and reports the chain and the range axiom that its
 final member fails to satisfy. Work exhaustion yields an error.
+
+`check_top_data_property_usage` applies the OWL 2 DL restriction on
+`owl:topDataProperty` to each axiom. The only permitted data-property
+position is the superproperty of `SubDataPropertyOf`. The separate RL
+predefined-property check also excludes that operand.
