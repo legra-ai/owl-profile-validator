@@ -51,13 +51,9 @@ pub fn check_anonymous_individual_forest<L, B: Eq + Hash>(
     axioms: &[Axiom<L, B>],
     max_visits: usize,
 ) -> Result<Option<AnonymousForestViolation<'_, L, B>>, AnonymousForestWorkLimit> {
-    let mut work = Work {
-        remaining: max_visits,
-        limit: AnonymousForestWorkLimit { limit: max_visits },
-    };
-    let mut vertices = HashMap::new();
+    let mut work = Work::new(max_visits, AnonymousForestWorkLimit { limit: max_visits });
+    let mut forest = Forest::new();
     let mut pairs = HashSet::new();
-    let mut components = Vec::<Component>::new();
     for axiom in axioms {
         work.visit()?;
         let Axiom::ObjectPropertyAssertion {
@@ -74,66 +70,101 @@ pub fn check_anonymous_individual_forest<L, B: Eq + Hash>(
                 condition: AnonymousForestCondition::SelfLoop,
             }));
         }
-        let mut id = |individual| {
-            *vertices.entry(individual).or_insert_with(|| {
-                let index = components.len();
-                components.push(Component {
-                    parent: index,
-                    size: 1,
-                });
-                index
-            })
-        };
-        let first = id(source);
-        let second = id(target);
-        if !pairs.insert((first.min(second), first.max(second))) {
-            continue;
-        }
-        let mut left = root(&components, first, &mut work)?;
-        let mut right = root(&components, second, &mut work)?;
-        if left == right {
+        let first = forest.vertex(source);
+        let second = forest.vertex(target);
+        if pairs.insert(ordered_pair(first, second)) && !forest.link(first, second, &mut work)? {
             return Ok(Some(AnonymousForestViolation {
                 axiom,
                 condition: AnonymousForestCondition::Cycle,
             }));
         }
-        if components[left].size < components[right].size {
-            std::mem::swap(&mut left, &mut right);
-        }
-        components[right].parent = left;
-        components[left].size += components[right].size;
     }
     Ok(None)
 }
 
-struct Work {
-    remaining: usize,
-    limit: AnonymousForestWorkLimit,
+pub(crate) fn ordered_pair(first: usize, second: usize) -> (usize, usize) {
+    (first.min(second), first.max(second))
 }
 
-impl Work {
-    fn visit(&mut self) -> Result<(), AnonymousForestWorkLimit> {
+pub(crate) struct Work<E> {
+    remaining: usize,
+    limit: E,
+}
+
+impl<E: Copy> Work<E> {
+    pub(crate) fn new(remaining: usize, limit: E) -> Self {
+        Self { remaining, limit }
+    }
+
+    pub(crate) fn visit(&mut self) -> Result<(), E> {
         self.remaining = self.remaining.checked_sub(1).ok_or(self.limit)?;
         Ok(())
     }
 }
 
-struct Component {
+pub(crate) struct Forest<'a, B> {
+    ids: HashMap<&'a B, usize>,
+    vertices: Vec<Vertex<'a, B>>,
+}
+
+struct Vertex<'a, B> {
+    individual: &'a B,
     parent: usize,
     size: usize,
 }
 
-fn root(
-    components: &[Component],
-    mut index: usize,
-    work: &mut Work,
-) -> Result<usize, AnonymousForestWorkLimit> {
-    loop {
-        work.visit()?;
-        let parent = components[index].parent;
-        if parent == index {
-            return Ok(index);
+impl<'a, B: Eq + Hash> Forest<'a, B> {
+    pub(crate) fn new() -> Self {
+        Self {
+            ids: HashMap::new(),
+            vertices: Vec::new(),
         }
-        index = parent;
+    }
+
+    pub(crate) fn vertex(&mut self, individual: &'a B) -> usize {
+        *self.ids.entry(individual).or_insert_with(|| {
+            let index = self.vertices.len();
+            self.vertices.push(Vertex {
+                individual,
+                parent: index,
+                size: 1,
+            });
+            index
+        })
+    }
+
+    pub(crate) fn individuals(&self) -> impl ExactSizeIterator<Item = &'a B> + '_ {
+        self.vertices.iter().map(|vertex| vertex.individual)
+    }
+
+    /// Link two components if distinct. False means the edge closes a cycle.
+    pub(crate) fn link<E: Copy>(
+        &mut self,
+        first: usize,
+        second: usize,
+        work: &mut Work<E>,
+    ) -> Result<bool, E> {
+        let mut left = self.root(first, work)?;
+        let mut right = self.root(second, work)?;
+        if left == right {
+            return Ok(false);
+        }
+        if self.vertices[left].size < self.vertices[right].size {
+            std::mem::swap(&mut left, &mut right);
+        }
+        self.vertices[right].parent = left;
+        self.vertices[left].size += self.vertices[right].size;
+        Ok(true)
+    }
+
+    pub(crate) fn root<E: Copy>(&self, mut index: usize, work: &mut Work<E>) -> Result<usize, E> {
+        loop {
+            work.visit()?;
+            let parent = self.vertices[index].parent;
+            if parent == index {
+                return Ok(index);
+            }
+            index = parent;
+        }
     }
 }

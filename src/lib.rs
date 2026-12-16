@@ -176,3 +176,10 @@ pub use anonymous_forest::{
     AnonymousForestCondition, AnonymousForestViolation, AnonymousForestWorkLimit,
     check_anonymous_individual_forest,
 };
+
+mod annotation_identity;
+mod anonymous_graph;
+pub use anonymous_graph::{
+    AnonymousGraphViolation, AnonymousGraphWorkLimit, NamedAttachmentWitness,
+    check_anonymous_individual_graph,
+};
