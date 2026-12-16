@@ -136,3 +136,8 @@ pub use property_usage::{
 
 mod el_chain_ranges;
 pub use el_chain_ranges::{ElChainRangeViolation, ElChainRangeWorkLimit, check_el_chain_ranges};
+
+mod datatype_order;
+pub use datatype_order::{
+    DatatypeDefinitionCycle, DatatypeOrderWorkLimit, check_datatype_definition_order,
+};

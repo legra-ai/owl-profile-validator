@@ -96,3 +96,9 @@ final member fails to satisfy. Work exhaustion yields an error.
 `owl:topDataProperty` to each axiom. The only permitted data-property
 position is the superproperty of `SubDataPropertyOf`. The separate RL
 predefined-property check also excludes that operand.
+
+`check_datatype_definition_order` checks the OWL 2 DL global ordering
+constraint on datatype definitions in a caller-supplied axiom closure. It
+reports cyclic dependencies, including ones through nested data ranges or
+typed literals, and returns an error if its work budget is exhausted.
+Definition uniqueness and datatype admission are separate constraints.

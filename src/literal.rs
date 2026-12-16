@@ -86,9 +86,16 @@ pub fn check_ontology_annotation_literal_datatypes<B>(
 }
 
 fn admits_literal(profile: Profile, literal: &OwlLiteral) -> bool {
+    admits_datatype(profile, owl_literal_datatype(literal))
+}
+
+pub(crate) fn owl_literal_datatype(literal: &OwlLiteral) -> &str {
     let datatype = literal.metadata().datatype().as_str();
-    datatype == "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString"
-        || admits_datatype(profile, datatype)
+    if datatype == "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString" {
+        "http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral"
+    } else {
+        datatype
+    }
 }
 
 fn check_range_literals<'a, V>(
