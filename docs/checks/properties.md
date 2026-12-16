@@ -101,3 +101,16 @@ diagnostic names the chain axiom and the member on an order edge in that cycle.
 
 Both §11.1 checks take a work budget, return an error when it runs out, and
 keep state sized by the number of properties, not the number of axioms.
+
+## Keys — `HasKey` (nothing global to check)
+
+**Rule:** [§11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure)
+says nothing about keys, and `HasKey` is not one of the axioms that need simple
+properties, so a key may use a transitive or chain-defined property. The only
+structural condition is §9.5, which §3 requires of every ontology: a key names
+at least one property. The shared model's `KeyProperties` enforces it when a
+key is built or deserialized, so no input to this library can break it. The
+profile rules on keys are checked elsewhere: QL forbids `HasKey`
+(`check_axiom_form`), EL allows only named key properties
+(`check_el_axiom_object_properties`), and RL requires a subclass-position key
+class (`check_rl_class_positions`). `tests/has_key.rs` pins all of these.
