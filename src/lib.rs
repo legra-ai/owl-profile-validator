@@ -195,25 +195,27 @@ mod vocabulary_iri;
 pub use vocabulary_iri::VocabularyIri;
 
 mod ontology_document;
-pub use ontology_document::{DocumentId, OntologyDocument, ScopedAnonymous};
+pub use ontology_document::{
+    DocumentId, DocumentScanError, ReopenedDocument, ScopedAnonymous, ScopedAxiom,
+};
 
 mod anonymous_forest;
 pub use anonymous_forest::{
     AnonymousForestCondition, AnonymousForestViolation, AnonymousForestWorkLimit,
-    check_anonymous_individual_forest,
+    AnonymousIndividualForest,
 };
 
 mod annotation_identity;
 mod anonymous_graph;
 pub use anonymous_graph::{
-    AnonymousGraphViolation, AnonymousGraphWorkLimit, NamedAttachmentWitness,
-    check_anonymous_individual_graph,
+    AnonymousGraphViolation, AnonymousGraphWorkLimit, AnonymousIndividualGraph,
+    NamedAttachmentWitness,
 };
 
 mod anonymous_operands;
 pub use anonymous_operands::{
     AnonymousOperandPosition, AnonymousOperandViolation, AnonymousOperandWorkLimit,
-    check_dl_anonymous_operands,
+    AnonymousOperands,
 };
 
 mod annotation_anonymous;

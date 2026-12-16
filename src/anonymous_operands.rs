@@ -1,31 +1,35 @@
 use std::cell::Cell;
 
-use owl_structural_model::{
-    Annotation, AnnotationValue, Axiom, BlankNodeId, ClassExpression, Individual, OwlLiteral,
+use owl_structural_model::{AnnotationValue, Axiom, ClassExpression, Individual};
+
+use crate::{
+    data_range::check_axiom_operands,
+    declaration_index::AnnotationOrdinal,
+    individuals::check_direct_assertion_individuals,
+    literal::find_annotation,
+    ontology_document::{ScopedAnonymous, ScopedAxiom},
+    scan::{AxiomPosition, ClosureCheck},
 };
 
-use crate::data_range::check_axiom_operands;
-use crate::individuals::check_direct_assertion_individuals;
-use crate::literal::find_annotation;
-use crate::ontology_document::{OntologyDocument, ScopedAnonymous};
-
-/// The precise source position of a forbidden anonymous individual.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AnonymousOperandPosition<'a, L = OwlLiteral, B = BlankNodeId> {
-    Assertion(&'a Individual<B>),
-    ClassExpression {
-        expression: &'a ClassExpression<L, B>,
-        operand: &'a Individual<B>,
-    },
-    AxiomAnnotation(&'a Annotation<L, B>),
+/// The source position of a forbidden anonymous individual in its axiom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnonymousOperandPosition {
+    /// A direct operand of the assertion.
+    Assertion,
+    /// An operand of a nested `ObjectOneOf`.
+    ObjectOneOf,
+    /// The value of a nested `ObjectHasValue`.
+    ObjectHasValue,
+    /// The value of the nested axiom annotation with this visit order.
+    AxiomAnnotation(AnnotationOrdinal),
 }
 
 /// An OWL 2 DL §11.2 anonymous individual in a prohibited source position.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AnonymousOperandViolation<'a, L = OwlLiteral, B = BlankNodeId> {
-    pub axiom: &'a Axiom<L, B>,
-    pub individual: ScopedAnonymous<'a, B>,
-    pub position: AnonymousOperandPosition<'a, L, B>,
+pub struct AnonymousOperandViolation<B> {
+    pub position: AxiomPosition,
+    pub individual: ScopedAnonymous<B>,
+    pub operand: AnonymousOperandPosition,
 }
 
 /// The scan exhausted its visit budget.
@@ -46,71 +50,120 @@ impl std::fmt::Display for AnonymousOperandWorkLimit {
 
 impl std::error::Error for AnonymousOperandWorkLimit {}
 
-/// Check the OWL 2 Structural Specification §11.2 restrictions on anonymous
-/// individuals in SameIndividual, DifferentIndividuals, negative property
-/// assertions, ObjectOneOf and ObjectHasValue. The axiom-wide prohibition
-/// includes nested annotations on the four listed axiom forms.
-/// Supply one [`OntologyDocument`] per ontology of the closure; the reported
-/// individual is scoped to its document (§5.6.2). The budget charges each input axiom,
-/// visited class expression, inspected individual operand and inspected
-/// annotation. The anonymous-individual graph has a separate check.
-pub fn check_dl_anonymous_operands<'a, L, B>(
-    documents: &[OntologyDocument<'a, L, B>],
-    max_visits: usize,
-) -> Result<Option<AnonymousOperandViolation<'a, L, B>>, AnonymousOperandWorkLimit> {
-    let limit = AnonymousOperandWorkLimit { limit: max_visits };
-    let remaining = Cell::new(max_visits);
-    let visit = || {
-        let next = remaining.get().checked_sub(1).ok_or(limit)?;
-        remaining.set(next);
-        Ok(())
-    };
+/// Checks the OWL 2 Structural Specification §11.2 restrictions on
+/// anonymous individuals in SameIndividual, DifferentIndividuals, negative
+/// property assertions, ObjectOneOf and ObjectHasValue. The axiom-wide
+/// prohibition includes nested annotations on the four listed axiom forms.
+/// Scan the closure as [`ScopedAxiom`]s; the reported individual is scoped
+/// to its document (§5.6.2). Each axiom is judged on its own, so the check
+/// keeps no state and stops pulling input at the first violation. The budget
+/// charges each input axiom, visited class expression, inspected individual
+/// operand and inspected annotation. The anonymous-individual graph has a
+/// separate check.
+pub struct AnonymousOperands<B> {
+    remaining: usize,
+    limit: usize,
+    found: Option<AnonymousOperandViolation<B>>,
+}
 
-    for (document, axiom) in OntologyDocument::scoped(documents) {
-        visit()?;
-        let check = |operand: &'a Individual<B>, position| {
-            if let Err(error) = visit() {
-                return Some(Err(error));
-            }
-            match operand {
-                Individual::Anonymous(individual) => Some(Ok(AnonymousOperandViolation {
-                    axiom,
-                    individual: ScopedAnonymous::new(document, individual),
-                    position,
-                })),
-                Individual::Named(_) => None,
-            }
-        };
-        if matches!(
-            axiom,
-            Axiom::SameIndividual { .. }
-                | Axiom::DifferentIndividuals { .. }
-                | Axiom::NegativeObjectPropertyAssertion { .. }
-                | Axiom::NegativeDataPropertyAssertion { .. }
-        ) {
-            let result = check_direct_assertion_individuals(axiom, |operand| {
-                check(operand, AnonymousOperandPosition::Assertion(operand))
-            })
-            .or_else(|| {
-                find_annotation(axiom.annotations().as_slice(), |annotation| {
-                    if let Err(error) = visit() {
-                        return Some(Err(error));
-                    }
-                    let AnnotationValue::AnonymousIndividual(individual) = annotation.value()
-                    else {
-                        return None;
-                    };
-                    Some(Ok(AnonymousOperandViolation {
-                        axiom,
-                        individual: ScopedAnonymous::new(document, individual),
-                        position: AnonymousOperandPosition::AxiomAnnotation(annotation),
-                    }))
-                })
+impl<B> AnonymousOperands<B> {
+    /// Allow at most `max_visits` visits.
+    #[must_use]
+    pub fn new(max_visits: usize) -> Self {
+        Self {
+            remaining: max_visits,
+            limit: max_visits,
+            found: None,
+        }
+    }
+}
+
+impl<L, B: Clone> ClosureCheck<ScopedAxiom<L, B>> for AnonymousOperands<B> {
+    type Violation = AnonymousOperandViolation<B>;
+    type Error = AnonymousOperandWorkLimit;
+
+    fn observe(
+        &mut self,
+        position: AxiomPosition,
+        scoped: &ScopedAxiom<L, B>,
+    ) -> Result<(), Self::Error> {
+        let limit = AnonymousOperandWorkLimit { limit: self.limit };
+        let remaining = Cell::new(self.remaining);
+        let found = find_anonymous_operand(scoped.axiom(), &|| {
+            let next = remaining.get().checked_sub(1).ok_or(limit)?;
+            remaining.set(next);
+            Ok(())
+        });
+        self.remaining = remaining.get();
+        if let Some((node, operand)) = found.transpose()? {
+            self.found = Some(AnonymousOperandViolation {
+                position,
+                individual: ScopedAnonymous {
+                    document: scoped.document(),
+                    node,
+                },
+                operand,
             });
-            if let Some(result) = result {
-                return result.map(Some);
-            }
-        } else if let Some(result) = check_axiom_operands(
+        }
+        Ok(())
+    }
+
+    fn is_decided(&self) -> bool {
+        self.found.is_some()
+    }
+
+    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+        Ok(self.found)
+    }
+}
+
+type Found<B> = Option<Result<(B, AnonymousOperandPosition), AnonymousOperandWorkLimit>>;
+
+fn find_anonymous_operand<L, B: Clone>(
+    axiom: &Axiom<L, B>,
+    visit: &impl Fn() -> Result<(), AnonymousOperandWorkLimit>,
+) -> Option<Result<(B, AnonymousOperandPosition), AnonymousOperandWorkLimit>> {
+    if let Err(error) = visit() {
+        return Some(Err(error));
+    }
+    let check = |operand: &Individual<B>, position| -> Found<B> {
+        if let Err(error) = visit() {
+            return Some(Err(error));
+        }
+        match operand {
+            Individual::Anonymous(node) => Some(Ok((node.clone(), position))),
+            Individual::Named(_) => None,
+        }
+    };
+    if matches!(
+        axiom,
+        Axiom::SameIndividual { .. }
+            | Axiom::DifferentIndividuals { .. }
+            | Axiom::NegativeObjectPropertyAssertion { .. }
+            | Axiom::NegativeDataPropertyAssertion { .. }
+    ) {
+        let ordinal = Cell::new(0);
+        check_direct_assertion_individuals(axiom, |operand| {
+            check(operand, AnonymousOperandPosition::Assertion)
+        })
+        .or_else(|| {
+            find_annotation(axiom.annotations().as_slice(), |annotation| {
+                if let Err(error) = visit() {
+                    return Some(Err(error));
+                }
+                let at = AnnotationOrdinal::new(ordinal.get());
+                ordinal.set(ordinal.get() + 1);
+                let AnnotationValue::AnonymousIndividual(node) = annotation.value() else {
+                    return None;
+                };
+                Some(Ok((
+                    node.clone(),
+                    AnonymousOperandPosition::AxiomAnnotation(at),
+                )))
+            })
+        })
+    } else {
+        check_axiom_operands(
             axiom,
             |_| None,
             |_| None,
@@ -118,26 +171,16 @@ pub fn check_dl_anonymous_operands<'a, L, B>(
                 if let Err(error) = visit() {
                     return Some(Err(error));
                 }
-                let check_operand = |operand| {
-                    check(
-                        operand,
-                        AnonymousOperandPosition::ClassExpression {
-                            expression,
-                            operand,
-                        },
-                    )
-                };
                 match expression {
-                    ClassExpression::ObjectOneOf(individuals) => {
-                        individuals.iter().find_map(check_operand)
+                    ClassExpression::ObjectOneOf(individuals) => individuals
+                        .iter()
+                        .find_map(|operand| check(operand, AnonymousOperandPosition::ObjectOneOf)),
+                    ClassExpression::ObjectHasValue { individual, .. } => {
+                        check(individual, AnonymousOperandPosition::ObjectHasValue)
                     }
-                    ClassExpression::ObjectHasValue { individual, .. } => check_operand(individual),
                     _ => None,
                 }
             },
-        ) {
-            return result.map(Some);
-        }
+        )
     }
-    Ok(None)
 }

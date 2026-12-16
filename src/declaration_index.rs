@@ -24,6 +24,12 @@ use crate::{
 pub struct AnnotationOrdinal(u32);
 
 impl AnnotationOrdinal {
+    pub(crate) const fn new(ordinal: u32) -> Self {
+        Self(ordinal)
+    }
+}
+
+impl AnnotationOrdinal {
     /// The zero-based visit order.
     #[must_use]
     pub const fn ordinal(self) -> u32 {

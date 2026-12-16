@@ -24,10 +24,12 @@ breaks the rule, so you can fix it or decide which profile fits your data.
 
 ## In one paragraph
 
-Each check is a plain function. You hand it the axioms (and, for global rules,
-the whole set of axioms including imported ones, plus a work budget). It
-returns nothing when it finds no problem, or a diagnostic that borrows the
-offending axiom. **An empty result from one check does not mean the ontology
+A local check is a plain function: hand it one axiom and it returns nothing
+when it finds no problem, or a diagnostic that borrows the offending part of
+that axiom. A global rule is a check value with a work budget that pulls the
+whole closure, imported axioms included, from an asynchronous stream one axiom
+at a time, keeps state per name rather than the axioms, and reports an owned
+diagnostic naming the offending axiom by its position in the stream. **An empty result from one check does not mean the ontology
 fits a profile**: profile membership needs every check to pass. The library
 never reads files or follows imports itself — that is your code's job.
 
@@ -39,7 +41,7 @@ test file in `tests/` that pins it.
 | Specification | Check | Tests |
 | --- | --- | --- |
 | [Syntax §§2.4, 3.1, 5.1–5.6](https://www.w3.org/TR/owl2-syntax/#IRIs) reserved vocabulary | `ReservedDeclarations`, `check_reserved_entity`, `check_reserved_ontology_iri` | `reserved_vocabulary.rs` |
-| [Syntax §5.6.2](https://www.w3.org/TR/owl2-syntax/#Anonymous_Individuals) node IDs local to a document | `OntologyDocument` / `ScopedAnonymous` in the anonymous-individual checks | `anonymous_document_scope.rs` |
+| [Syntax §5.6.2](https://www.w3.org/TR/owl2-syntax/#Anonymous_Individuals) node IDs local to a document | `ScopedAxiom` / `ScopedAnonymous` in the anonymous-individual checks | `anonymous_document_scope.rs` |
 | [Syntax §5.7](https://www.w3.org/TR/owl2-syntax/#Literals) lexical form in the lexical space | `check_axiom_literal_lexical_forms`, `check_ontology_annotation_literal_lexical_forms` | `literal_lexical_forms.rs` |
 | [Syntax §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL) declaration disjointness | `DeclarationDisjointness` | `declaration_disjointness.rs` |
 | [Syntax §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL) declaration coverage | `EntityDeclarationCoverage`, `EntityDeclarationCoverage::with_literal_datatype`, `AnnotationPropertyDeclarationCoverage` | `entity_declaration_coverage.rs`, `datatype_declaration_coverage.rs`, `annotation_declaration_coverage.rs` |
@@ -52,8 +54,8 @@ test file in `tests/` that pins it.
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) datatypes: one definition, no built-in redefinition | `DatatypeDefinitions` | `datatype_definitions.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) datatypes: acyclic definitions | `DatatypeDefinitionOrder` | `datatype_cycles.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) simple roles / property hierarchy | `SimpleObjectProperties`, `PropertyHierarchyRegularity` | `simple_properties.rs`, `property_regularity.rs` |
-| [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) anonymous operands | `check_dl_anonymous_operands` | `anonymous_operands.rs`, `anonymous_document_scope.rs` |
-| [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) anonymous graph: forest, one assertion per edge, named attachments | `check_anonymous_individual_forest`, `check_anonymous_individual_graph` | `anonymous_forest.rs`, `anonymous_closure.rs`, `anonymous_document_scope.rs` |
+| [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) anonymous operands | `AnonymousOperands` | `anonymous_operands.rs`, `anonymous_document_scope.rs` |
+| [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) anonymous graph: forest, one assertion per edge, named attachments | `AnonymousIndividualForest`, `AnonymousIndividualGraph` | `anonymous_forest.rs`, `anonymous_closure.rs`, `anonymous_document_scope.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) `HasKey` | none: §11.2 places no restriction on keys | `has_key.rs` |
 | [Profiles §§2.2.5, 3.2.5, 4.2.5](https://www.w3.org/TR/owl2-profiles/#Axioms) axiom forms per profile | `check_axiom_form` | `axiom_forms.rs`, `profile_property_grammars.rs` |
 | [Profiles §2.2.2](https://www.w3.org/TR/owl2-profiles/#Property_Expressions) EL named object properties | `check_el_axiom_object_properties`, `check_el_class_expressions` | `el_properties.rs`, `el_classes.rs`, `profile_property_grammars.rs` |
