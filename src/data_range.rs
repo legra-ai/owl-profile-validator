@@ -105,8 +105,12 @@ pub fn check_axiom_data_ranges<L, B>(
     profile: Profile,
     axiom: &Axiom<L, B>,
 ) -> Option<AxiomDataRangeViolation<'_, L, B>> {
-    let violation =
-        check_axiom_operands(axiom, |range| check_data_range(profile, range), |_| None)?;
+    let violation = check_axiom_operands(
+        axiom,
+        |range| check_data_range(profile, range),
+        |_| None,
+        |_| None,
+    )?;
     Some(AxiomDataRangeViolation { axiom, violation })
 }
 
@@ -114,6 +118,7 @@ pub(crate) fn check_axiom_operands<'a, L, B, V>(
     axiom: &'a Axiom<L, B>,
     check_range: impl Fn(&'a DataRange<L>) -> Option<V>,
     check_literal: impl Fn(&'a L) -> Option<V>,
+    check_class: impl Fn(&'a ClassExpression<L, B>) -> Option<V>,
 ) -> Option<V> {
     use Axiom::*;
     match axiom {
@@ -126,26 +131,31 @@ pub(crate) fn check_axiom_operands<'a, L, B, V>(
             std::slice::from_ref(sub_class),
             &check_range,
             &check_literal,
+            &check_class,
         )
         .or_else(|| {
             check_class_operands(
                 std::slice::from_ref(super_class),
                 &check_range,
                 &check_literal,
+                &check_class,
             )
         }),
         EquivalentClasses { classes, .. }
         | DisjointClasses { classes, .. }
         | DisjointUnion { classes, .. } => {
-            check_class_operands(classes, &check_range, &check_literal)
+            check_class_operands(classes, &check_range, &check_literal, &check_class)
         }
         ObjectPropertyDomain { domain: class, .. }
         | ObjectPropertyRange { range: class, .. }
         | DataPropertyDomain { domain: class, .. }
         | HasKey { class, .. }
-        | ClassAssertion { class, .. } => {
-            check_class_operands(std::slice::from_ref(class), &check_range, &check_literal)
-        }
+        | ClassAssertion { class, .. } => check_class_operands(
+            std::slice::from_ref(class),
+            &check_range,
+            &check_literal,
+            &check_class,
+        ),
         DataPropertyAssertion { value, .. }
         | NegativeDataPropertyAssertion { value, .. }
         | AnnotationAssertion {
@@ -183,6 +193,7 @@ fn check_class_operands<'a, L, B, V>(
     roots: &'a [ClassExpression<L, B>],
     check_range: &impl Fn(&'a DataRange<L>) -> Option<V>,
     check_literal: &impl Fn(&'a L) -> Option<V>,
+    check_class: &impl Fn(&'a ClassExpression<L, B>) -> Option<V>,
 ) -> Option<V> {
     use ClassExpression::*;
     let mut cursors = vec![roots.iter()];
@@ -191,6 +202,9 @@ fn check_class_operands<'a, L, B, V>(
             cursors.pop();
             continue;
         };
+        if let Some(violation) = check_class(expression) {
+            return Some(violation);
+        }
         match expression {
             ObjectIntersectionOf(operands) | ObjectUnionOf(operands) => {
                 cursors.push(operands.iter());

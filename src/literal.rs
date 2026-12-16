@@ -31,7 +31,13 @@ pub fn check_axiom_literal_datatypes<B>(
             literal,
         })
     };
-    check_axiom_operands(axiom, |range| check_range_literals(range, &check), check).or_else(|| {
+    check_axiom_operands(
+        axiom,
+        |range| check_range_literals(range, &check),
+        check,
+        |_| None,
+    )
+    .or_else(|| {
         check_ontology_annotation_literal_datatypes(profile, axiom.annotations().as_slice()).map(
             |violation| LiteralDatatypeViolation {
                 profile,

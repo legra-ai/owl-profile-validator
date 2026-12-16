@@ -80,3 +80,8 @@ including nested annotations. Lexical validation requires a separate check.
 against the EL named-property grammar, including property-chain members and
 key properties. It returns the offending inverse expression and enclosing
 axiom. Use `check_el_class_expressions` for properties nested inside classes.
+
+`check_rl_predefined_properties` detects OWL 2 RL's four excluded predefined
+object and data properties in declarations, direct axiom operands, and
+nested class restrictions. The diagnostic records the property IRI, its
+entity kind, and the enclosing axiom.
