@@ -2,8 +2,12 @@
 //! datatype occurring in the closure is rdfs:Literal, a member of the OWL 2
 //! datatype map, or defined by a datatype definition axiom.
 
+mod common;
+
+use common::scan;
+
 use iri_rfc3987::Iri;
-use owl_profile_validator::{DatatypeAdmissionWorkLimit, check_datatype_admission};
+use owl_profile_validator::{DatatypeAdmission, DatatypeAdmissionWorkLimit};
 use owl_structural_model::{
     Annotation, AnnotationValue, Axiom, AxiomAnnotations, ClassExpression, DataRange, Entity,
     Individual, OwlLiteral,
@@ -29,14 +33,15 @@ fn define(datatype: &str) -> Axiom<OwlLiteral, u32> {
     }
 }
 
-fn undefined(axioms: &[Axiom<OwlLiteral, u32>]) -> Option<&str> {
-    check_datatype_admission(axioms, 1_000)
+async fn undefined(axioms: &[Axiom<OwlLiteral, u32>]) -> Option<String> {
+    scan(DatatypeAdmission::new(1_000), axioms)
+        .await
         .unwrap()
-        .map(|violation| violation.datatype)
+        .map(|violation| violation.datatype.as_str().to_owned())
 }
 
-#[test]
-fn map_members_rdfs_literal_and_defined_datatypes_are_admitted() {
+#[tokio::test]
+async fn map_members_rdfs_literal_and_defined_datatypes_are_admitted() {
     let axioms = [
         range("http://www.w3.org/2001/XMLSchema#integer"),
         range("http://www.w3.org/2002/07/owl#rational"),
@@ -44,23 +49,26 @@ fn map_members_rdfs_literal_and_defined_datatypes_are_admitted() {
         range("urn:SSN"),
         define("urn:SSN"),
     ];
-    assert_eq!(undefined(&axioms), None);
+    assert_eq!(undefined(&axioms).await, None);
 }
 
-#[test]
-fn reports_datatypes_outside_the_map_without_a_definition() {
-    assert_eq!(undefined(&[range("urn:SSN")]), Some("urn:SSN"));
+#[tokio::test]
+async fn reports_datatypes_outside_the_map_without_a_definition() {
+    assert_eq!(
+        undefined(&[range("urn:SSN")]).await,
+        Some("urn:SSN".to_owned())
+    );
     let date = "http://www.w3.org/2001/XMLSchema#date";
-    assert_eq!(undefined(&[range(date)]), Some(date));
+    assert_eq!(undefined(&[range(date)]).await, Some(date.to_owned()));
     let declared = Axiom::Declaration {
         entity: Entity::datatype(iri("urn:T")),
         annotations: AxiomAnnotations::empty(),
     };
-    assert_eq!(undefined(&[declared]), Some("urn:T"));
+    assert_eq!(undefined(&[declared]).await, Some("urn:T".to_owned()));
 }
 
-#[test]
-fn reports_literal_datatypes_in_classes_and_annotations() {
+#[tokio::test]
+async fn reports_literal_datatypes_in_classes_and_annotations() {
     let literal = OwlLiteral::typed("x", iri("urn:T")).unwrap();
     let class = Axiom::class_assertion(
         ClassExpression::DataHasValue {
@@ -69,15 +77,18 @@ fn reports_literal_datatypes_in_classes_and_annotations() {
         },
         Individual::Named(iri("urn:i")),
     );
-    assert_eq!(undefined(std::slice::from_ref(&class)), Some("urn:T"));
-    assert_eq!(undefined(&[class, define("urn:T")]), None);
+    assert_eq!(
+        undefined(std::slice::from_ref(&class)).await,
+        Some("urn:T".to_owned())
+    );
+    assert_eq!(undefined(&[class, define("urn:T")]).await, None);
     let annotated = range("http://www.w3.org/2001/XMLSchema#string").with_annotations(
         AxiomAnnotations::new(vec![Annotation::new(
             iri("urn:note"),
             AnnotationValue::Literal(literal),
         )]),
     );
-    assert_eq!(undefined(&[annotated]), Some("urn:T"));
+    assert_eq!(undefined(&[annotated]).await, Some("urn:T".to_owned()));
     let tagged = Axiom::<OwlLiteral, u32>::DataPropertyAssertion {
         property: iri("urn:d"),
         source: Individual::Named(iri("urn:i")),
@@ -87,14 +98,14 @@ fn reports_literal_datatypes_in_classes_and_annotations() {
         ),
         annotations: AxiomAnnotations::empty(),
     };
-    assert_eq!(undefined(&[tagged]), None);
+    assert_eq!(undefined(&[tagged]).await, None);
 }
 
-#[test]
-fn reports_work_exhaustion() {
+#[tokio::test]
+async fn reports_work_exhaustion() {
     let axioms = [range("urn:SSN"), define("urn:SSN")];
     assert_eq!(
-        check_datatype_admission(&axioms, 2),
+        scan(DatatypeAdmission::new(2), &axioms).await,
         Err(DatatypeAdmissionWorkLimit { limit: 2 })
     );
 }

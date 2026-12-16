@@ -1,5 +1,8 @@
+mod common;
+
+use common::scan;
 use iri_rfc3987::Iri;
-use owl_profile_validator::{DatatypeOrderWorkLimit, check_datatype_definition_order};
+use owl_profile_validator::{AxiomPosition, DatatypeDefinitionOrder, DatatypeOrderWorkLimit};
 use owl_structural_model::{Axiom, DataRange, FacetRestriction, OwlLiteral};
 
 fn iri(value: &str) -> Iri<String> {
@@ -14,8 +17,8 @@ fn definition(datatype: &str, range: DataRange) -> Axiom {
     }
 }
 
-#[test]
-fn rejects_cycles_through_nested_ranges_and_literal_datatypes() {
+#[tokio::test]
+async fn rejects_cycles_through_nested_ranges_and_literal_datatypes() {
     let axioms = [
         definition(
             "urn:a",
@@ -27,15 +30,17 @@ fn rejects_cycles_through_nested_ranges_and_literal_datatypes() {
                 .unwrap(),
         ),
     ];
-    let cycle = check_datatype_definition_order(&axioms, 100)
+    let cycle = scan(DatatypeDefinitionOrder::new(100), &axioms)
+        .await
         .unwrap()
         .unwrap();
-    assert!(std::ptr::eq(cycle.definition, &axioms[1]));
+    assert_eq!(cycle.definition, AxiomPosition::new(1));
+    assert_eq!(cycle.datatype, "urn:b");
     assert_eq!(cycle.dependency, "urn:a");
 }
 
-#[test]
-fn finds_self_dependency_in_a_facet_value_and_accepts_a_diamond() {
+#[tokio::test]
+async fn finds_self_dependency_in_a_facet_value_and_accepts_a_diamond() {
     let xsd_string = "http://www.w3.org/2001/XMLSchema#string";
     let cyclic = [definition(
         "urn:a",
@@ -49,7 +54,8 @@ fn finds_self_dependency_in_a_facet_value_and_accepts_a_diamond() {
         .unwrap(),
     )];
     assert!(
-        check_datatype_definition_order(&cyclic, 100)
+        scan(DatatypeDefinitionOrder::new(100), &cyclic)
+            .await
             .unwrap()
             .is_some()
     );
@@ -68,12 +74,13 @@ fn finds_self_dependency_in_a_facet_value_and_accepts_a_diamond() {
         definition("urn:d", DataRange::Datatype(iri(xsd_string))),
     ];
     assert!(
-        check_datatype_definition_order(&acyclic, 100)
+        scan(DatatypeDefinitionOrder::new(100), &acyclic)
+            .await
             .unwrap()
             .is_none()
     );
     assert_eq!(
-        check_datatype_definition_order(&acyclic, 1),
+        scan(DatatypeDefinitionOrder::new(1), &acyclic).await,
         Err(DatatypeOrderWorkLimit { limit: 1 })
     );
 }

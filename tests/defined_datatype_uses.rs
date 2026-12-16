@@ -1,5 +1,8 @@
+mod common;
+
+use common::scan;
 use iri_rfc3987::Iri;
-use owl_profile_validator::{DefinedDatatypeOperand, check_defined_datatype_uses};
+use owl_profile_validator::{AxiomPosition, DefinedDatatypeOperand, DefinedDatatypeUses};
 use owl_structural_model::{
     Annotation, AnnotationValue, Axiom, AxiomAnnotations, ClassExpression, DataRange,
     FacetRestriction, Individual, ObjectPropertyExpression, OwlLiteral,
@@ -19,8 +22,8 @@ fn definition() -> Axiom {
     }
 }
 
-#[test]
-fn uses_from_other_axioms_resolve_to_a_later_definition() {
+#[tokio::test]
+async fn uses_from_other_axioms_resolve_to_a_later_definition() {
     let range = DataRange::datatype_restriction(
         iri(DEFINED),
         vec![FacetRestriction::new(
@@ -40,24 +43,26 @@ fn uses_from_other_axioms_resolve_to_a_later_definition() {
         Individual::Named(iri("urn:i")),
     );
     let axioms = [axiom, definition()];
-    let violation = check_defined_datatype_uses(&axioms, 4).unwrap().unwrap();
-    assert!(std::ptr::eq(violation.axiom, &axioms[0]));
-    assert!(std::ptr::eq(violation.definition, &axioms[1]));
-    assert_eq!(
-        violation.operand,
-        DefinedDatatypeOperand::Restriction(&range)
-    );
+    let violation = scan(DefinedDatatypeUses::new(4), &axioms)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(violation.position, AxiomPosition::new(0));
+    assert_eq!(violation.definition, AxiomPosition::new(1));
+    assert_eq!(violation.datatype, DEFINED);
+    assert_eq!(violation.operand, DefinedDatatypeOperand::Restriction);
 }
 
-#[test]
-fn permits_defined_names_as_ranges_but_rejects_defined_literal_datatypes() {
+#[tokio::test]
+async fn permits_defined_names_as_ranges_but_rejects_defined_literal_datatypes() {
     let allowed = Axiom::DataPropertyRange {
         property: iri("urn:d"),
         range: DataRange::Datatype(iri(DEFINED)),
         annotations: Default::default(),
     };
     assert!(
-        check_defined_datatype_uses(&[allowed, definition()], 4)
+        scan(DefinedDatatypeUses::new(4), &[allowed, definition()])
+            .await
             .unwrap()
             .is_none()
     );
@@ -75,8 +80,11 @@ fn permits_defined_names_as_ranges_but_rejects_defined_literal_datatypes() {
         ),
     ]));
     let axioms = [definition(), axiom];
-    let violation = check_defined_datatype_uses(&axioms, 4).unwrap().unwrap();
-    assert!(std::ptr::eq(violation.axiom, &axioms[1]));
-    assert_eq!(violation.operand, DefinedDatatypeOperand::Literal(&literal));
-    assert!(check_defined_datatype_uses(&axioms, 2).is_err());
+    let violation = scan(DefinedDatatypeUses::new(4), &axioms)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(violation.position, AxiomPosition::new(1));
+    assert_eq!(violation.operand, DefinedDatatypeOperand::Literal);
+    assert!(scan(DefinedDatatypeUses::new(1), &axioms).await.is_err());
 }

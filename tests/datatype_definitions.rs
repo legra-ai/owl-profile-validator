@@ -1,6 +1,9 @@
+mod common;
+
+use common::scan;
 use iri_rfc3987::Iri;
 use owl_profile_validator::{
-    DatatypeDefinitionLimit, DatatypeDefinitionViolation, check_datatype_definitions,
+    AxiomPosition, DatatypeDefinitionLimit, DatatypeDefinitionViolation, DatatypeDefinitions,
 };
 use owl_structural_model::{Axiom, DataRange};
 
@@ -16,47 +19,67 @@ fn definition(datatype: &str, range: &str) -> Axiom {
     }
 }
 
-#[test]
-fn separates_repeated_closure_rows_from_multiple_distinct_definitions() {
+#[tokio::test]
+async fn separates_repeated_closure_rows_from_multiple_distinct_definitions() {
     let mut axioms = vec![
         definition("urn:defined", "urn:first-range"),
         definition("urn:defined", "urn:first-range"),
         definition("urn:other", "urn:first-range"),
     ];
-    assert!(check_datatype_definitions(&axioms, 3).unwrap().is_none());
+    assert!(
+        scan(DatatypeDefinitions::new(3), &axioms)
+            .await
+            .unwrap()
+            .is_none()
+    );
     axioms.push(definition("urn:defined", "urn:second-range"));
-    let DatatypeDefinitionViolation::MultipleDefinitions { first, second } =
-        check_datatype_definitions(&axioms, 4).unwrap().unwrap()
+    let DatatypeDefinitionViolation::MultipleDefinitions {
+        datatype,
+        first,
+        second,
+    } = scan(DatatypeDefinitions::new(4), &axioms)
+        .await
+        .unwrap()
+        .unwrap()
     else {
         panic!("expected two distinct datatype definitions");
     };
-    assert!(std::ptr::eq(first, &axioms[0]));
-    assert!(std::ptr::eq(second, &axioms[3]));
+    assert_eq!(datatype, "urn:defined");
     assert_eq!(
-        check_datatype_definitions(&axioms, 3),
+        (first, second),
+        (AxiomPosition::new(0), AxiomPosition::new(3))
+    );
+    assert_eq!(
+        scan(DatatypeDefinitions::new(3), &axioms).await,
         Err(DatatypeDefinitionLimit { limit: 3 })
     );
 }
 
-#[test]
-fn diagnoses_redefinitions_of_builtin_datatypes() {
+#[tokio::test]
+async fn diagnoses_redefinitions_of_builtin_datatypes() {
     for predefined in [
         "http://www.w3.org/2001/XMLSchema#string",
         "http://www.w3.org/2000/01/rdf-schema#Literal",
         "http://www.w3.org/2002/07/owl#real",
     ] {
         let axioms = [definition(predefined, "urn:range")];
-        let DatatypeDefinitionViolation::PredefinedDatatype { definition } =
-            check_datatype_definitions(&axioms, 1).unwrap().unwrap()
+        let DatatypeDefinitionViolation::PredefinedDatatype {
+            definition,
+            datatype,
+        } = scan(DatatypeDefinitions::new(1), &axioms)
+            .await
+            .unwrap()
+            .unwrap()
         else {
             panic!("expected a predefined datatype definition");
         };
-        assert!(std::ptr::eq(definition, &axioms[0]));
+        assert_eq!(definition, AxiomPosition::FIRST);
+        assert_eq!(datatype, predefined);
     }
 }
 
-#[test]
-fn annotations_distinguish_definitions_even_when_the_ranges_agree() {
+#[tokio::test]
+async fn annotations_distinguish_definitions_even_when_the_ranges_agree() {
     use owl_structural_model::{Annotation, AnnotationValue, AxiomAnnotations, OwlLiteral};
 
     let bare = definition("urn:defined", "urn:range");
@@ -67,7 +90,9 @@ fn annotations_distinguish_definitions_even_when_the_ranges_agree() {
             AnnotationValue::Literal(OwlLiteral::string("different axiom")),
         )]));
     assert!(matches!(
-        check_datatype_definitions(&[bare, annotated], 2).unwrap(),
+        scan(DatatypeDefinitions::new(2), &[bare, annotated])
+            .await
+            .unwrap(),
         Some(DatatypeDefinitionViolation::MultipleDefinitions { .. })
     ));
 }

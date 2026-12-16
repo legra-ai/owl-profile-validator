@@ -2,25 +2,27 @@
 //! each datatype occurring in the axiom closure is `rdfs:Literal`, a member
 //! of the OWL 2 datatype map, or defined by a datatype definition axiom.
 
-use std::{cell::Cell, collections::HashSet};
+use std::{cell::RefCell, collections::HashSet};
 
-use owl_structural_model::{
-    AnnotationValue, Axiom, BlankNodeId, DataRange, EntityKind, OwlLiteral,
-};
+use owl_structural_model::{AnnotationValue, Axiom, DataRange, EntityKind, OwlLiteral};
 
 use crate::{
     LexicalSpace,
     data_range::check_axiom_operands,
+    first_occurrence::{FirstOccurrences, OccurrenceCounter},
     literal::{check_range_operands, find_annotation, owl_literal_datatype},
+    scan::{AxiomPosition, ClosureCheck},
+    vocabulary_iri::VocabularyIri,
 };
 
 const RDFS_LITERAL: &str = "http://www.w3.org/2000/01/rdf-schema#Literal";
 
-/// A datatype outside the datatype map that no axiom of the closure defines.
+/// A datatype outside the datatype map that no axiom of the closure defines,
+/// at its first occurrence.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UndefinedDatatype<'a, B = BlankNodeId> {
-    pub axiom: &'a Axiom<OwlLiteral, B>,
-    pub datatype: &'a str,
+pub struct UndefinedDatatype {
+    pub position: AxiomPosition,
+    pub datatype: VocabularyIri,
 }
 
 /// The check exhausted its caller-supplied visit budget.
@@ -41,75 +43,89 @@ impl std::fmt::Display for DatatypeAdmissionWorkLimit {
 
 impl std::error::Error for DatatypeAdmissionWorkLimit {}
 
-/// The datatypes the closure may use: the map, `rdfs:Literal`, and the
-/// defined datatypes.
-struct AdmittedDatatypes<'a> {
-    // bounded: one entry per distinct defined datatype IRI.
-    defined: HashSet<&'a str>,
+/// Checks the §11.2 restriction on datatypes over the complete axiom
+/// closure, including imports. Occurrences are datatype declarations, named
+/// data ranges and restricted datatypes (nested in class expressions too),
+/// and literal datatypes, including literals in axiom annotations. Ordinary
+/// language-tagged literals have the datatype `rdf:PlainLiteral`. A
+/// definition may follow the occurrences it admits, so the verdict is the
+/// earliest occurrence of a datatype still undefined when the stream ends.
+/// State holds the defined datatypes and the first occurrence of each
+/// datatype outside the map, never an axiom. Whether a definition is unique
+/// or acyclic is checked by `DatatypeDefinitions` and `DatatypeDefinitionOrder`.
+///
+/// The budget counts axiom visits and each visited data range, literal and
+/// annotation.
+pub struct DatatypeAdmission {
+    remaining: usize,
+    limit: usize,
+    // bounded: one entry per defined datatype IRI.
+    defined: HashSet<VocabularyIri>,
+    occurrences: FirstOccurrences<()>,
 }
 
-impl<'a> AdmittedDatatypes<'a> {
-    fn of<B>(
-        axioms: &'a [Axiom<OwlLiteral, B>],
-        visit: &impl Fn() -> Result<(), DatatypeAdmissionWorkLimit>,
-    ) -> Result<Self, DatatypeAdmissionWorkLimit> {
-        let mut defined = HashSet::new();
-        for axiom in axioms {
-            visit()?;
-            if let Axiom::DatatypeDefinition { datatype, .. } = axiom {
-                defined.insert(datatype.as_str());
-            }
+impl DatatypeAdmission {
+    /// Allow at most `max_visits` visits.
+    #[must_use]
+    pub fn new(max_visits: usize) -> Self {
+        Self {
+            remaining: max_visits,
+            limit: max_visits,
+            defined: HashSet::new(),
+            occurrences: FirstOccurrences::default(),
         }
-        Ok(Self { defined })
     }
 
-    fn admits(&self, datatype: &str) -> bool {
-        datatype == RDFS_LITERAL
-            || LexicalSpace::of(datatype).is_some()
-            || self.defined.contains(datatype)
+    fn visit(&mut self) -> Result<(), DatatypeAdmissionWorkLimit> {
+        self.remaining = self
+            .remaining
+            .checked_sub(1)
+            .ok_or(DatatypeAdmissionWorkLimit { limit: self.limit })?;
+        Ok(())
+    }
+
+    fn note(
+        &mut self,
+        datatype: &str,
+        counter: &OccurrenceCounter,
+    ) -> Result<(), DatatypeAdmissionWorkLimit> {
+        self.visit()?;
+        let occurrence = counter.next();
+        if datatype != RDFS_LITERAL
+            && LexicalSpace::of(datatype).is_none()
+            && !self.defined.contains(datatype)
+        {
+            self.occurrences.record(datatype, occurrence, ());
+        }
+        Ok(())
     }
 }
 
-/// Check the §11.2 restriction on datatypes over the complete axiom closure,
-/// including imports. Occurrences are datatype declarations, named data
-/// ranges and restricted datatypes (nested in class expressions too), and
-/// literal datatypes, including literals in axiom annotations. Ordinary
-/// language-tagged literals have the datatype `rdf:PlainLiteral`. Whether a
-/// definition is unique or acyclic is checked by `check_datatype_definitions`
-/// and `check_datatype_definition_order`.
-///
-/// The budget counts axiom visits in both passes and each visited data
-/// range, literal and annotation.
-///
-/// # Errors
-/// Returns [`DatatypeAdmissionWorkLimit`] when the budget is exhausted.
-pub fn check_datatype_admission<'a, B>(
-    axioms: &'a [Axiom<OwlLiteral, B>],
-    max_visits: usize,
-) -> Result<Option<UndefinedDatatype<'a, B>>, DatatypeAdmissionWorkLimit> {
-    let limit = DatatypeAdmissionWorkLimit { limit: max_visits };
-    let remaining = Cell::new(max_visits);
-    let visit = || {
-        remaining.set(remaining.get().checked_sub(1).ok_or(limit)?);
-        Ok(())
-    };
-    let admitted = AdmittedDatatypes::of(axioms, &visit)?;
-    for axiom in axioms {
-        visit()?;
-        let check = |datatype: &'a str| -> Option<Result<&'a str, DatatypeAdmissionWorkLimit>> {
-            if let Err(error) = visit() {
-                return Some(Err(error));
-            }
-            (!admitted.admits(datatype)).then_some(Ok(datatype))
-        };
+impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAdmission {
+    type Violation = UndefinedDatatype;
+    type Error = DatatypeAdmissionWorkLimit;
+
+    fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<OwlLiteral, B>,
+    ) -> Result<(), Self::Error> {
+        self.visit()?;
+        if let Axiom::DatatypeDefinition { datatype, .. } = axiom {
+            self.defined
+                .insert(VocabularyIri::copied(datatype.as_str()));
+        }
+        let counter = OccurrenceCounter::new(position);
+        let state = RefCell::new(self);
+        let note = |datatype: &str| state.borrow_mut().note(datatype, &counter).err();
         let found = match axiom {
             Axiom::Declaration { entity, .. } if entity.kind() == EntityKind::Datatype => {
-                check(entity.iri().as_str())
+                note(entity.iri().as_str())
             }
             _ => None,
         }
         .or_else(|| {
-            let check_literal = |literal| check(owl_literal_datatype(literal));
+            let note_literal = |literal| note(owl_literal_datatype(literal));
             check_axiom_operands(
                 axiom,
                 |range| {
@@ -118,14 +134,14 @@ pub fn check_datatype_admission<'a, B>(
                         &|range| match range {
                             DataRange::Datatype(iri)
                             | DataRange::DatatypeRestriction { datatype: iri, .. } => {
-                                check(iri.as_str())
+                                note(iri.as_str())
                             }
                             _ => None,
                         },
-                        &check_literal,
+                        &note_literal,
                     )
                 },
-                check_literal,
+                note_literal,
                 |_| None,
             )
         })
@@ -133,14 +149,21 @@ pub fn check_datatype_admission<'a, B>(
             find_annotation(
                 axiom.annotations().as_slice(),
                 |annotation| match annotation.value() {
-                    AnnotationValue::Literal(literal) => check(owl_literal_datatype(literal)),
+                    AnnotationValue::Literal(literal) => note(owl_literal_datatype(literal)),
                     _ => None,
                 },
             )
         });
-        if let Some(result) = found {
-            return result.map(|datatype| Some(UndefinedDatatype { axiom, datatype }));
-        }
+        found.map_or(Ok(()), Err)
     }
-    Ok(None)
+
+    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+        Ok(self
+            .occurrences
+            .earliest(|datatype| !self.defined.contains(datatype.as_str()))
+            .map(|(datatype, occurrence, ())| UndefinedDatatype {
+                position: occurrence.position,
+                datatype: datatype.clone(),
+            }))
+    }
 }

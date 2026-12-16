@@ -1,16 +1,21 @@
-use std::collections::{HashMap, HashSet, hash_map::Entry};
+use std::collections::{HashMap, HashSet};
 
-use owl_structural_model::{Axiom, BlankNodeId, DataRange, OwlLiteral};
+use owl_structural_model::{Axiom, DataRange, OwlLiteral};
 
-use crate::literal::owl_literal_datatype;
+use crate::{
+    literal::owl_literal_datatype,
+    scan::{AxiomPosition, ClosureCheck},
+    vocabulary_iri::VocabularyIri,
+};
 
-/// An edge back to an active datatype in the definition dependency path.
+/// An edge back to an active datatype in the definition dependency path:
+/// the definition of `datatype` at `definition` depends on `dependency`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DatatypeDefinitionCycle<'a, B = BlankNodeId> {
-    pub definition: &'a Axiom<OwlLiteral, B>,
-    pub dependency: &'a str,
+pub struct DatatypeDefinitionCycle {
+    pub definition: AxiomPosition,
+    pub datatype: VocabularyIri,
+    pub dependency: VocabularyIri,
 }
-
 /// The caller's work budget was exhausted before a result was available.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DatatypeOrderWorkLimit {
@@ -29,89 +34,123 @@ impl std::fmt::Display for DatatypeOrderWorkLimit {
 
 impl std::error::Error for DatatypeOrderWorkLimit {}
 
-/// Check whether the datatype definitions admit the strict order required by
-/// OWL 2 Structural Specification §11.2.
+/// Checks whether the datatype definitions admit the strict order required
+/// by OWL 2 Structural Specification §11.2.
 ///
-/// Supply the complete axiom closure, including imports. Dependencies include
+/// Scan the complete axiom closure, including imports. Dependencies include
 /// named ranges, restricted base datatypes, and datatypes of literals inside
 /// ranges. Duplicate definitions contribute all of their dependency edges.
 /// Existence, uniqueness, and eligibility of datatype definitions are
-/// separate constraints. The diagnostic borrows a definition and its
+/// separate constraints. The diagnostic names a definition and its
 /// dependency on an ancestor in the depth-first search path.
 ///
-/// The budget counts visits to axioms, range nodes and datatype occurrences,
-/// and the roots and edges of the dependency graph. The auxiliary structures
-/// borrow input and are bounded by this count.
-pub fn check_datatype_definition_order<B>(
-    axioms: &[Axiom<OwlLiteral, B>],
-    max_work: usize,
-) -> Result<Option<DatatypeDefinitionCycle<'_, B>>, DatatypeOrderWorkLimit> {
-    let mut budget = Budget {
-        remaining: max_work,
-        limit: max_work,
-    };
-    let mut dependencies = HashMap::new();
-    let mut roots = Vec::new();
-    for axiom in axioms {
-        budget.step()?;
+/// State is the dependency graph over the datatype vocabulary: one edge per
+/// distinct (defined datatype, dependency) pair, with the position of the
+/// first definition contributing it. The budget counts visits to axioms,
+/// range nodes and datatype occurrences, and the roots and edges of the
+/// dependency graph.
+pub struct DatatypeDefinitionOrder {
+    budget: Budget,
+    // bounded: one adjacency list per defined datatype IRI, holding at most
+    // one edge per distinct dependency IRI.
+    dependencies: HashMap<VocabularyIri, Vec<(AxiomPosition, VocabularyIri)>>,
+    // bounded: one root per defined datatype IRI, in first-definition order.
+    roots: Vec<VocabularyIri>,
+}
+
+impl DatatypeDefinitionOrder {
+    /// Allow at most `max_work` work units.
+    #[must_use]
+    pub fn new(max_work: usize) -> Self {
+        Self {
+            budget: Budget {
+                remaining: max_work,
+                limit: max_work,
+            },
+            dependencies: HashMap::new(),
+            roots: Vec::new(),
+        }
+    }
+}
+
+impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeDefinitionOrder {
+    type Violation = DatatypeDefinitionCycle;
+    type Error = DatatypeOrderWorkLimit;
+
+    fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<OwlLiteral, B>,
+    ) -> Result<(), Self::Error> {
+        self.budget.step()?;
         let Axiom::DatatypeDefinition {
             datatype, range, ..
         } = axiom
         else {
-            continue;
+            return Ok(());
         };
         let datatype = datatype.as_str();
-        let outgoing = match dependencies.entry(datatype) {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => {
-                roots.push(datatype);
-                entry.insert(Vec::new())
+        if !self.dependencies.contains_key(datatype) {
+            self.roots.push(VocabularyIri::copied(datatype));
+            self.dependencies
+                .insert(VocabularyIri::copied(datatype), Vec::new());
+        }
+        let outgoing = self.dependencies.get_mut(datatype).expect("indexed above");
+        check_dependencies(range, &mut self.budget, |dependency| {
+            if outgoing
+                .iter()
+                .all(|(_, known)| known.as_str() != dependency)
+            {
+                outgoing.push((position, VocabularyIri::copied(dependency)));
             }
-        };
-        check_dependencies(range, &mut budget, |dependency| {
-            outgoing.push((axiom, dependency))
-        })?;
+        })
     }
 
-    let mut completed = HashSet::new();
-    let mut active = HashSet::new();
-    let mut pending = Vec::new();
-    for root in roots {
-        budget.step()?;
-        if completed.contains(root) {
-            continue;
-        }
-        active.insert(root);
-        pending.push((root, dependencies[root].iter()));
-        while let Some((datatype, edges)) = pending.last_mut() {
-            let Some(&(definition, dependency)) = edges.next() else {
-                active.remove(*datatype);
-                completed.insert(*datatype);
-                pending.pop();
-                continue;
-            };
+    fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
+        let budget = &mut self.budget;
+        let dependencies = &self.dependencies;
+        // bounded: depth-first search state holds datatype IRIs only.
+        let mut completed = HashSet::new();
+        let mut active = HashSet::new();
+        let mut pending = Vec::new();
+        for root in &self.roots {
             budget.step()?;
-            if active.contains(dependency) {
-                return Ok(Some(DatatypeDefinitionCycle {
-                    definition,
-                    dependency,
-                }));
+            if completed.contains(root) {
+                continue;
             }
-            if !completed.contains(dependency)
-                && let Some(edges) = dependencies.get(dependency)
-            {
-                active.insert(dependency);
-                pending.push((dependency, edges.iter()));
+            active.insert(root);
+            pending.push((root, dependencies[root].iter()));
+            while let Some((datatype, edges)) = pending.last_mut() {
+                let Some((definition, dependency)) = edges.next() else {
+                    active.remove(*datatype);
+                    completed.insert(*datatype);
+                    pending.pop();
+                    continue;
+                };
+                budget.step()?;
+                if active.contains(dependency) {
+                    return Ok(Some(DatatypeDefinitionCycle {
+                        definition: *definition,
+                        datatype: (*datatype).clone(),
+                        dependency: dependency.clone(),
+                    }));
+                }
+                if !completed.contains(dependency)
+                    && let Some((key, edges)) = dependencies.get_key_value(dependency)
+                {
+                    active.insert(key);
+                    pending.push((key, edges.iter()));
+                }
             }
         }
+        Ok(None)
     }
-    Ok(None)
 }
 
-fn check_dependencies<'a>(
-    range: &'a DataRange,
+fn check_dependencies(
+    range: &DataRange,
     budget: &mut Budget,
-    mut add: impl FnMut(&'a str),
+    mut add: impl FnMut(&str),
 ) -> Result<(), DatatypeOrderWorkLimit> {
     let mut cursors = vec![std::slice::from_ref(range).iter()];
     while let Some(cursor) = cursors.last_mut() {
