@@ -113,3 +113,13 @@ that use an ontology-defined datatype, including uses nested in class
 expressions, data ranges, or axiom annotations. The diagnostic borrows the
 operand, its enclosing axiom, and the datatype definition from the supplied
 axiom closure. A plain named range can refer to a defined datatype.
+
+
+`check_declaration_disjointness` checks the OWL 2 DL declaration conflicts
+specified in [Structural Specification §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL).
+Supply the complete axiom closure, including imports, and an axiom-visit budget.
+Object, data, and annotation property declarations must be pairwise disjoint.
+Class and datatype declarations must be disjoint. The check includes implicit
+built-in declarations from Table 5 and allows punning across these families.
+Declaration coverage of entity uses and reserved vocabulary require separate
+checks.

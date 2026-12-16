@@ -151,3 +151,8 @@ mod defined_datatype_uses;
 pub use defined_datatype_uses::{
     DefinedDatatypeOperand, DefinedDatatypeUse, check_defined_datatype_uses,
 };
+
+mod declaration_disjointness;
+pub use declaration_disjointness::{
+    DeclarationConflict, DeclarationLimit, check_declaration_disjointness,
+};
