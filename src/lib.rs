@@ -170,3 +170,9 @@ pub use annotation_declarations::{
     check_annotation_property_declarations, check_entity_declarations,
     check_entity_declarations_with_literal_datatype,
 };
+
+mod anonymous_forest;
+pub use anonymous_forest::{
+    AnonymousForestCondition, AnonymousForestViolation, AnonymousForestWorkLimit,
+    check_anonymous_individual_forest,
+};

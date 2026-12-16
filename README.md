@@ -155,3 +155,12 @@ datatype accessor. For the shared literal model, ordinary language tags map
 to OWL 2 `rdf:PlainLiteral` and directional tags retain their own datatype.
 Datatype admission, lexical validity, definition checks, and ontology-level
 annotations remain separate.
+
+`check_anonymous_individual_forest` checks the anonymous-individual forest
+clause of [OWL 2 Structural Specification §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure).
+Supply the full imports closure with anonymous identities standardized apart.
+Positive object property assertions between anonymous individuals create
+undirected edges. The check reports the first self-loop or cycle and meters
+axiom visits and component lookups. The separate limits on assertions per
+edge and on attachments from components to named individuals remain outside
+this checker.
