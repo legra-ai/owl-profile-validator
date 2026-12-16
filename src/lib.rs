@@ -183,3 +183,9 @@ pub use anonymous_graph::{
     AnonymousGraphViolation, AnonymousGraphWorkLimit, NamedAttachmentWitness,
     check_anonymous_individual_graph,
 };
+
+mod anonymous_operands;
+pub use anonymous_operands::{
+    AnonymousOperandPosition, AnonymousOperandViolation, AnonymousOperandWorkLimit,
+    check_dl_anonymous_operands,
+};

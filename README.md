@@ -174,3 +174,12 @@ attachments for each member. Work includes source, annotation, component
 parent, and final vertex visits. Individual and literal equality use the
 supplied structural model. The separate anonymous-operand restrictions
 remain outside this graph check.
+
+`check_dl_anonymous_operands` checks the two OWL 2 DL §11.2 restrictions
+on anonymous individuals in source positions. It covers identity axioms,
+negative property assertions, and nested `ObjectOneOf` and
+`ObjectHasValue` expressions. The axiom-wide prohibition also covers
+anonymous values in annotations on the four listed axiom forms. The
+checker returns the exact source position and meters axiom, expression,
+individual and annotation visits. Positive assertion subjects and endpoints
+may be anonymous. The anonymous graph rules use the graph checker.
