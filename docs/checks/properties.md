@@ -39,14 +39,17 @@ production, and `tests/profile_property_grammars.rs` pins that coverage.
 | Domain and range class positions (QL §3.2.5, RL §4.2.5) | `check_ql_class_positions`, `check_rl_class_positions` |
 | Data property ranges | `check_axiom_data_ranges` |
 
-## EL chain ranges — `check_el_chain_ranges` (global)
+## EL chain ranges — `ElChainRanges` (global)
 
 **Rule:** if a chain implies a property that has a range, the chain's last
 property must already guarantee that range.
 
-Supply the complete closure, including imports, and a work budget. The validator
-follows explicit simple sub-property paths and reports the chain and the range
-axiom its final member fails to satisfy. Running out of budget is an error.
+Stream the complete closure, including imports, under a work budget. The
+validator follows explicit simple sub-property paths and reports the positions
+of the chain and of the range axiom its final member fails to satisfy. It keeps
+the property hierarchy, one entry per distinct chain shape, and each distinct
+range class expression once — never the axioms. Running out of budget is an
+error.
 
 ## RL predefined properties — `check_rl_predefined_properties`
 
@@ -71,7 +74,7 @@ simple-property check.
 appear as the *super*-property of `SubDataPropertyOf`. Checked per axiom. (RL
 excludes even that use, via the predefined-property check above.)
 
-## Simple properties — `check_simple_object_properties` (global)
+## Simple properties — `SimpleObjectProperties` (global)
 
 **Rule ([§11.1](https://www.w3.org/TR/owl2-syntax/#Property_Hierarchy_and_Simple_Object_Property_Expressions)):**
 a property defined by a chain or transitivity is *composite*. Composite
@@ -83,10 +86,12 @@ used in
 cardinality restrictions, self restrictions, or functional, inverse-functional,
 irreflexive, asymmetric or disjoint-property axioms.
 
-Supply the closure including imports. The diagnostic borrows the first axiom
-that uses a non-simple property in such a position and names that position.
+Stream the closure including imports. Simplicity depends on the whole closure,
+so the check notes the first restricted use of each property and, when the
+stream ends, reports the position of the earliest one that is non-simple, the
+property, and the kind of restriction.
 
-## Regular property hierarchy — `check_property_hierarchy_regularity` (global)
+## Regular property hierarchy — `PropertyHierarchyRegularity` (global)
 
 **Rule (§11.1):** there must be a strict ordering of properties under which
 every property chain is admissible — informally, chains may not define a
@@ -97,7 +102,8 @@ inverse rule. A sub-property is never greater than its super-property, as in the
 regular orders of Horrocks, Kutz and Sattler (KR 2006) and OWLAPI's
 `OWLObjectPropertyManager`. Any cycle of order and dependency edges that
 contains an order edge is rejected, however the two kinds alternate. The
-diagnostic names the chain axiom and the member on an order edge in that cycle.
+diagnostic gives the position of the chain axiom and the member on an order
+edge in that cycle. State is indexed by the property vocabulary.
 
 Both §11.1 checks take a work budget, return an error when it runs out, and
 keep state sized by the number of properties, not the number of axioms.

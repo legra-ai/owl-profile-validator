@@ -1,9 +1,11 @@
 //! The OWL 2 DL object property dependency relation of Structural
 //! Specification §11.1, indexed over the property vocabulary.
 
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::HashMap;
 
 use owl_structural_model::{Axiom, ObjectPropertyExpression, SubObjectPropertyExpression};
+
+use crate::vocabulary_iri::VocabularyIri;
 
 /// The check exhausted its caller-supplied work budget without a result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,26 +73,23 @@ impl PropertyNode {
 
 /// Interns the named object properties of the axiom closure.
 #[derive(Default)]
-pub(crate) struct PropertyVocabulary<'a> {
+pub(crate) struct PropertyVocabulary {
     // bounded: one entry per distinct object property IRI in the closure.
-    properties: HashMap<&'a str, usize>,
+    properties: HashMap<VocabularyIri, usize>,
 }
 
-impl<'a> PropertyVocabulary<'a> {
-    pub(crate) fn intern(&mut self, expression: &'a ObjectPropertyExpression) -> PropertyNode {
+impl PropertyVocabulary {
+    pub(crate) fn intern(&mut self, expression: &ObjectPropertyExpression) -> PropertyNode {
         let (iri, inverse) = Self::parts(expression);
-        let next = self.properties.len();
-        let property = match self.properties.entry(iri) {
-            Entry::Occupied(entry) => *entry.get(),
-            Entry::Vacant(entry) => *entry.insert(next),
+        let property = match self.properties.get(iri) {
+            Some(&property) => property,
+            None => {
+                let next = self.properties.len();
+                self.properties.insert(VocabularyIri::copied(iri), next);
+                next
+            }
         };
         PropertyNode::new(property, inverse)
-    }
-
-    pub(crate) fn lookup(&self, expression: &ObjectPropertyExpression) -> Option<PropertyNode> {
-        let (iri, inverse) = Self::parts(expression);
-        let property = *self.properties.get(iri)?;
-        Some(PropertyNode::new(property, inverse))
     }
 
     /// The named property `iri`, if it occurs in the closure.
@@ -115,19 +114,19 @@ impl<'a> PropertyVocabulary<'a> {
 /// subproperty, equivalence, inverse or symmetry axioms, closed under
 /// `INV(A) → INV(B)`.
 #[derive(Default)]
-pub(crate) struct PropertyHierarchy<'a> {
-    pub(crate) vocabulary: PropertyVocabulary<'a>,
+pub(crate) struct PropertyHierarchy {
+    pub(crate) vocabulary: PropertyVocabulary,
     // bounded: one adjacency list per property node holding distinct edges,
     // so at most (2V)^2 entries for V property IRIs, independent of how many
     // axioms repeat them; class and assertion axioms contribute nothing.
     successors: Vec<Vec<PropertyNode>>,
 }
 
-impl<'a> PropertyHierarchy<'a> {
+impl PropertyHierarchy {
     /// Record the dependency edges contributed by one axiom, if any.
     pub(crate) fn record<L, B>(
         &mut self,
-        axiom: &'a Axiom<L, B>,
+        axiom: &Axiom<L, B>,
         budget: &mut WorkBudget,
     ) -> Result<(), PropertyHierarchyWorkLimit> {
         match axiom {
@@ -167,8 +166,8 @@ impl<'a> PropertyHierarchy<'a> {
 
     fn depend(
         &mut self,
-        sub: &'a ObjectPropertyExpression,
-        sup: &'a ObjectPropertyExpression,
+        sub: &ObjectPropertyExpression,
+        sup: &ObjectPropertyExpression,
         budget: &mut WorkBudget,
     ) -> Result<(), PropertyHierarchyWorkLimit> {
         let sub = self.vocabulary.intern(sub);

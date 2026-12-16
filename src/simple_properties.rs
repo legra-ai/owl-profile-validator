@@ -1,11 +1,14 @@
+use std::{cell::RefCell, collections::HashMap};
+
 use owl_structural_model::{
-    Axiom, BlankNodeId, BuiltInEntity, ClassExpression, ObjectPropertyExpression, OwlLiteral,
-    SubObjectPropertyExpression,
+    Axiom, BuiltInEntity, ClassExpression, ObjectPropertyExpression, SubObjectPropertyExpression,
 };
 
 use crate::{
     data_range::check_axiom_operands,
-    property_hierarchy::{PropertyHierarchy, PropertyHierarchyWorkLimit, WorkBudget},
+    first_occurrence::{Occurrence, OccurrenceCounter},
+    property_hierarchy::{PropertyHierarchy, PropertyHierarchyWorkLimit, PropertyNode, WorkBudget},
+    scan::{AxiomPosition, ClosureCheck},
 };
 
 /// A position where OWL 2 DL §11.1 admits only simple object properties.
@@ -24,16 +27,16 @@ pub enum SimplePropertyPosition {
 
 /// A non-simple object property expression in a restricted position.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NonSimplePropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
-    pub axiom: &'a Axiom<L, B>,
-    pub property: &'a ObjectPropertyExpression,
-    pub position: SimplePropertyPosition,
+pub struct NonSimplePropertyViolation {
+    pub position: AxiomPosition,
+    pub property: ObjectPropertyExpression,
+    pub restriction: SimplePropertyPosition,
 }
 
-/// Check the OWL 2 DL simple-property restriction of Structural
+/// Checks the OWL 2 DL simple-property restriction of Structural
 /// Specification §11.1.
 ///
-/// Supply the complete axiom closure, including imports. A property is
+/// Scan the complete axiom closure, including imports. A property is
 /// composite when it is `owl:topObjectProperty` or `owl:bottomObjectProperty`,
 /// or when it, or its inverse, is transitive or the superproperty of a
 /// property chain. It is non-simple when a composite property reaches it
@@ -41,77 +44,128 @@ pub struct NonSimplePropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// inverse and symmetry axioms, which is closed under inverses. Non-simple
 /// properties are rejected in cardinality and self restrictions, including
 /// nested ones, and in functional, inverse-functional, irreflexive,
-/// asymmetric and disjoint object property axioms. The diagnostic borrows the
-/// first offending axiom and property expression.
+/// asymmetric and disjoint object property axioms. Simplicity depends on the
+/// whole closure, so the check notes the first restricted occurrence of each
+/// property expression and reports the earliest non-simple one when the
+/// stream ends.
 ///
-/// One work unit covers an axiom visit, a dependency edge, or a reachability
-/// step. Exhaustion returns an error. Auxiliary state is indexed by the
-/// property vocabulary, never by the axiom count.
-pub fn check_simple_object_properties<L, B>(
-    axioms: &[Axiom<L, B>],
-    max_work: usize,
-) -> Result<Option<NonSimplePropertyViolation<'_, L, B>>, PropertyHierarchyWorkLimit> {
-    let mut budget = WorkBudget::new(max_work);
-    let mut hierarchy = PropertyHierarchy::default();
+/// One work unit covers an axiom visit, a dependency edge, a reachability
+/// step, or a final inspection of a restricted property. Exhaustion returns
+/// an error. Auxiliary state is indexed by the property vocabulary, never by
+/// the axiom count.
+pub struct SimpleObjectProperties {
+    budget: WorkBudget,
+    hierarchy: PropertyHierarchy,
     // bounded: a property and its inverse enter together and only once, so
-    // at most one entry per property node before the reachability walk.
-    let mut composite = Vec::new();
-    for axiom in axioms {
-        budget.step()?;
-        hierarchy.record(axiom, &mut budget)?;
-        let property = match axiom {
-            Axiom::TransitiveObjectProperty { property, .. }
-            | Axiom::SubObjectPropertyOf {
-                sub_property: SubObjectPropertyExpression::Chain(_),
-                super_property: property,
-                ..
-            } => property,
-            _ => continue,
-        };
-        let node = hierarchy.vocabulary.intern(property);
-        if !composite.contains(&node) {
-            composite.extend([node, node.inverse()]);
+    // at most one entry per property node.
+    composite: Vec<PropertyNode>,
+    // bounded: one first restricted occurrence per property node.
+    restricted:
+        HashMap<PropertyNode, (Occurrence, ObjectPropertyExpression, SimplePropertyPosition)>,
+}
+
+impl SimpleObjectProperties {
+    /// Allow at most `max_work` work units.
+    #[must_use]
+    pub fn new(max_work: usize) -> Self {
+        Self {
+            budget: WorkBudget::new(max_work),
+            hierarchy: PropertyHierarchy::default(),
+            composite: Vec::new(),
+            restricted: HashMap::new(),
         }
     }
 
-    for builtin in [
-        BuiltInEntity::TopObjectProperty,
-        BuiltInEntity::BottomObjectProperty,
-    ] {
-        if let Some(node) = hierarchy.vocabulary.lookup_iri(builtin.as_str()) {
-            composite.extend([node, node.inverse()]);
+    fn mark_composite(&mut self, node: PropertyNode) {
+        if !self.composite.contains(&node) {
+            self.composite.extend([node, node.inverse()]);
         }
     }
 
-    // bounded: one flag per property node; the walk's stack holds at most
-    // one entry per distinct dependency edge.
-    let mut non_simple = vec![false; hierarchy.vocabulary.node_count()];
-    while let Some(node) = composite.pop() {
-        budget.step()?;
-        if std::mem::replace(&mut non_simple[node.index()], true) {
-            continue;
-        }
-        composite.extend(hierarchy.successors(node).iter().copied());
+    fn restrict(
+        &mut self,
+        occurrence: Occurrence,
+        property: &ObjectPropertyExpression,
+        position: SimplePropertyPosition,
+    ) {
+        let node = self.hierarchy.vocabulary.intern(property);
+        self.restricted
+            .entry(node)
+            .or_insert_with(|| (occurrence, property.clone(), position));
     }
 
-    let is_non_simple = |property: &ObjectPropertyExpression| {
-        is_top_or_bottom(property)
-            || hierarchy
-                .vocabulary
-                .lookup(property)
-                .is_some_and(|node| non_simple[node.index()])
-    };
-    for axiom in axioms {
-        budget.step()?;
-        if let Some((property, position)) = restricted_operand(axiom, &is_non_simple) {
-            return Ok(Some(NonSimplePropertyViolation {
-                axiom,
-                property,
-                position,
-            }));
+    /// The property nodes reachable from a composite property.
+    fn non_simple(&mut self) -> Result<Vec<bool>, PropertyHierarchyWorkLimit> {
+        for builtin in [
+            BuiltInEntity::TopObjectProperty,
+            BuiltInEntity::BottomObjectProperty,
+        ] {
+            if let Some(node) = self.hierarchy.vocabulary.lookup_iri(builtin.as_str()) {
+                self.composite.extend([node, node.inverse()]);
+            }
         }
+        // bounded: one flag per property node; the walk's stack holds at most
+        // one entry per distinct dependency edge.
+        let mut non_simple = vec![false; self.hierarchy.vocabulary.node_count()];
+        while let Some(node) = self.composite.pop() {
+            self.budget.step()?;
+            if std::mem::replace(&mut non_simple[node.index()], true) {
+                continue;
+            }
+            self.composite
+                .extend(self.hierarchy.successors(node).iter().copied());
+        }
+        Ok(non_simple)
     }
-    Ok(None)
+}
+
+impl<L, B> ClosureCheck<Axiom<L, B>> for SimpleObjectProperties {
+    type Violation = NonSimplePropertyViolation;
+    type Error = PropertyHierarchyWorkLimit;
+
+    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+        self.budget.step()?;
+        self.hierarchy.record(axiom, &mut self.budget)?;
+        if let Axiom::TransitiveObjectProperty { property, .. }
+        | Axiom::SubObjectPropertyOf {
+            sub_property: SubObjectPropertyExpression::Chain(_),
+            super_property: property,
+            ..
+        } = axiom
+        {
+            let node = self.hierarchy.vocabulary.intern(property);
+            self.mark_composite(node);
+        }
+        let counter = OccurrenceCounter::new(position);
+        let state = RefCell::new(self);
+        restricted_operands(axiom, &|property, restricted| {
+            state
+                .borrow_mut()
+                .restrict(counter.next(), property, restricted);
+        });
+        Ok(())
+    }
+
+    fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
+        let non_simple = self.non_simple()?;
+        let mut earliest: Option<&(Occurrence, ObjectPropertyExpression, SimplePropertyPosition)> =
+            None;
+        for (node, occurrence) in &self.restricted {
+            self.budget.step()?;
+            let offending = is_top_or_bottom(&occurrence.1)
+                || non_simple.get(node.index()).copied() == Some(true);
+            if offending && earliest.is_none_or(|known| occurrence.0 < known.0) {
+                earliest = Some(occurrence);
+            }
+        }
+        Ok(earliest.map(
+            |(occurrence, property, position)| NonSimplePropertyViolation {
+                position: occurrence.position,
+                property: property.clone(),
+                restriction: *position,
+            },
+        ))
+    }
 }
 
 /// `owl:topObjectProperty` and `owl:bottomObjectProperty` are composite in
@@ -127,10 +181,12 @@ fn is_top_or_bottom(property: &ObjectPropertyExpression) -> bool {
     .any(|builtin| builtin.as_str() == iri.as_str())
 }
 
-fn restricted_operand<'a, L, B>(
-    axiom: &'a Axiom<L, B>,
-    is_non_simple: &impl Fn(&ObjectPropertyExpression) -> bool,
-) -> Option<(&'a ObjectPropertyExpression, SimplePropertyPosition)> {
+/// Every property expression of `axiom` in a position restricted to simple
+/// properties.
+fn restricted_operands<L, B>(
+    axiom: &Axiom<L, B>,
+    note: &impl Fn(&ObjectPropertyExpression, SimplePropertyPosition),
+) {
     use SimplePropertyPosition as Position;
     let (properties, position) = match axiom {
         Axiom::FunctionalObjectProperty { property, .. } => (
@@ -153,24 +209,24 @@ fn restricted_operand<'a, L, B>(
             (properties.as_slice(), Position::DisjointObjectProperties)
         }
         _ => {
-            return check_axiom_operands(
+            check_axiom_operands(
                 axiom,
+                |_| None::<()>,
                 |_| None,
-                |_| None,
-                |class| restricted_class_operand(class, is_non_simple),
+                |class| restricted_class_operand(class, note),
             );
+            return;
         }
     };
-    properties
-        .iter()
-        .find(|property| is_non_simple(property))
-        .map(|property| (property, position))
+    for property in properties {
+        note(property, position);
+    }
 }
 
-fn restricted_class_operand<'a, L, B>(
-    class: &'a ClassExpression<L, B>,
-    is_non_simple: &impl Fn(&ObjectPropertyExpression) -> bool,
-) -> Option<(&'a ObjectPropertyExpression, SimplePropertyPosition)> {
+fn restricted_class_operand<L, B>(
+    class: &ClassExpression<L, B>,
+    note: &impl Fn(&ObjectPropertyExpression, SimplePropertyPosition),
+) -> Option<()> {
     use SimplePropertyPosition as Position;
     let (property, position) = match class {
         ClassExpression::ObjectMinCardinality { property, .. } => {
@@ -185,5 +241,6 @@ fn restricted_class_operand<'a, L, B>(
         ClassExpression::ObjectHasSelf { property } => (property, Position::ObjectHasSelf),
         _ => return None,
     };
-    is_non_simple(property).then_some((property, position))
+    note(property, position);
+    None
 }

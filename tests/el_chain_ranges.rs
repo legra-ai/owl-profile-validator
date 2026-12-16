@@ -1,5 +1,8 @@
+mod common;
+
+use common::scan;
 use iri_rfc3987::Iri;
-use owl_profile_validator::{ElChainRangeWorkLimit, check_el_chain_ranges};
+use owl_profile_validator::{AxiomPosition, ElChainRangeWorkLimit, ElChainRanges};
 use owl_structural_model::{
     Axiom, ClassExpression, ObjectPropertyChain, ObjectPropertyExpression,
     SubObjectPropertyExpression,
@@ -34,8 +37,8 @@ fn range(property: &str, class: &str) -> Axiom {
     }
 }
 
-#[test]
-fn example_qualified_chain_requires_the_same_range_on_its_last_property() {
+#[tokio::test]
+async fn example_qualified_chain_requires_the_same_range_on_its_last_property() {
     let mut axioms = vec![
         chain("urn:first", "urn:last", "urn:chain"),
         simple("urn:chain", "urn:bridge"),
@@ -45,36 +48,54 @@ fn example_qualified_chain_requires_the_same_range_on_its_last_property() {
         range("urn:first", "urn:Required"),
         range("urn:last", "urn:Other"),
     ];
-    let violation = check_el_chain_ranges(&axioms, 1000).unwrap().unwrap();
-    assert!(std::ptr::eq(violation.chain_axiom, &axioms[0]));
-    assert!(std::ptr::eq(violation.range_axiom, &axioms[4]));
+    let violation = scan(ElChainRanges::new(1000), &axioms)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(violation.chain_axiom, AxiomPosition::new(0));
+    assert_eq!(violation.range_axiom, AxiomPosition::new(4));
     axioms.extend([
         simple("urn:last", "urn:tail-super"),
         range("urn:tail-super", "urn:Required"),
     ]);
-    assert!(check_el_chain_ranges(&axioms, 1000).unwrap().is_none());
+    assert!(
+        scan(ElChainRanges::new(1000), &axioms)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
-#[test]
-fn property_chain_cannot_replace_a_simple_inclusion_in_the_range_path() {
+#[tokio::test]
+async fn property_chain_cannot_replace_a_simple_inclusion_in_the_range_path() {
     let axioms = [
         chain("urn:first", "urn:last", "urn:chain"),
         chain("urn:chain", "urn:other", "urn:super"),
         range("urn:super", "urn:Required"),
         range("urn:other", "urn:Required"),
     ];
-    assert!(check_el_chain_ranges(&axioms, 1000).unwrap().is_none());
+    assert!(
+        scan(ElChainRanges::new(1000), &axioms)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
-#[test]
-fn incomplete_work_cannot_yield_a_pass() {
+#[tokio::test]
+async fn incomplete_work_cannot_yield_a_pass() {
     let axioms = [
         chain("urn:first", "urn:last", "urn:chain"),
         range("urn:chain", "urn:Required"),
     ];
     assert_eq!(
-        check_el_chain_ranges(&axioms, 2),
+        scan(ElChainRanges::new(2), &axioms).await,
         Err(ElChainRangeWorkLimit { limit: 2 })
     );
-    assert!(check_el_chain_ranges(&axioms, 100).unwrap().is_some());
+    assert!(
+        scan(ElChainRanges::new(100), &axioms)
+            .await
+            .unwrap()
+            .is_some()
+    );
 }

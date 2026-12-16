@@ -45,20 +45,20 @@ test file in `tests/` that pins it.
 | [Syntax §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL) declaration coverage | `EntityDeclarationCoverage`, `EntityDeclarationCoverage::with_literal_datatype`, `AnnotationPropertyDeclarationCoverage` | `entity_declaration_coverage.rs`, `datatype_declaration_coverage.rs`, `annotation_declaration_coverage.rs` |
 | [Syntax §9.4](https://www.w3.org/TR/owl2-syntax/#Datatype_Definitions) defined datatypes: no facets, no literals | `DefinedDatatypeUses` | `defined_datatype_uses.rs` |
 | [Syntax §9.5](https://www.w3.org/TR/owl2-syntax/#Keys) a key names at least one property | enforced by `owl_structural_model::KeyProperties` | `has_key.rs` |
-| [Syntax §11.1](https://www.w3.org/TR/owl2-syntax/#Property_Hierarchy_and_Simple_Object_Property_Expressions) simple properties (top/bottom composite) | `check_simple_object_properties` | `simple_properties.rs` |
-| [Syntax §11.1](https://www.w3.org/TR/owl2-syntax/#Property_Hierarchy_and_Simple_Object_Property_Expressions) regular property hierarchy | `check_property_hierarchy_regularity` | `property_regularity.rs` |
+| [Syntax §11.1](https://www.w3.org/TR/owl2-syntax/#Property_Hierarchy_and_Simple_Object_Property_Expressions) simple properties (top/bottom composite) | `SimpleObjectProperties` | `simple_properties.rs` |
+| [Syntax §11.1](https://www.w3.org/TR/owl2-syntax/#Property_Hierarchy_and_Simple_Object_Property_Expressions) regular property hierarchy | `PropertyHierarchyRegularity` | `property_regularity.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) `owl:topDataProperty` | `check_top_data_property_usage` | `top_data_property.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) datatypes: in the map, `rdfs:Literal` or defined | `DatatypeAdmission` | `datatype_admission.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) datatypes: one definition, no built-in redefinition | `DatatypeDefinitions` | `datatype_definitions.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) datatypes: acyclic definitions | `DatatypeDefinitionOrder` | `datatype_cycles.rs` |
-| [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) simple roles / property hierarchy | `check_simple_object_properties`, `check_property_hierarchy_regularity` | `simple_properties.rs`, `property_regularity.rs` |
+| [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) simple roles / property hierarchy | `SimpleObjectProperties`, `PropertyHierarchyRegularity` | `simple_properties.rs`, `property_regularity.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) anonymous operands | `check_dl_anonymous_operands` | `anonymous_operands.rs`, `anonymous_document_scope.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) anonymous graph: forest, one assertion per edge, named attachments | `check_anonymous_individual_forest`, `check_anonymous_individual_graph` | `anonymous_forest.rs`, `anonymous_closure.rs`, `anonymous_document_scope.rs` |
 | [Syntax §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) `HasKey` | none: §11.2 places no restriction on keys | `has_key.rs` |
 | [Profiles §§2.2.5, 3.2.5, 4.2.5](https://www.w3.org/TR/owl2-profiles/#Axioms) axiom forms per profile | `check_axiom_form` | `axiom_forms.rs`, `profile_property_grammars.rs` |
 | [Profiles §2.2.2](https://www.w3.org/TR/owl2-profiles/#Property_Expressions) EL named object properties | `check_el_axiom_object_properties`, `check_el_class_expressions` | `el_properties.rs`, `el_classes.rs`, `profile_property_grammars.rs` |
 | [Profiles §2.2.3](https://www.w3.org/TR/owl2-profiles/#Class_Expressions) EL class expressions | `check_el_class_expressions` | `el_classes.rs` |
-| [Profiles §2.2.6](https://www.w3.org/TR/owl2-profiles/#Global_Restrictions) EL chain ranges | `check_el_chain_ranges` | `el_chain_ranges.rs` |
+| [Profiles §2.2.6](https://www.w3.org/TR/owl2-profiles/#Global_Restrictions) EL chain ranges | `ElChainRanges` | `el_chain_ranges.rs` |
 | [Profiles §§3.2.2, 3.2.3, 3.2.5](https://www.w3.org/TR/owl2-profiles/#Class_Expressions_2) QL property expressions, class positions, domain and range | `check_ql_class_positions`, `check_axiom_form` | `ql_classes.rs`, `profile_property_grammars.rs` |
 | [Profiles §§4.2.3, 4.2.5](https://www.w3.org/TR/owl2-profiles/#Class_Expressions_3) RL class positions, domain, range and keys | `check_rl_class_positions` | `rl_classes.rs`, `profile_property_grammars.rs`, `has_key.rs` |
 | [Profiles §§2.2.4, 3.2.4, 4.2.4](https://www.w3.org/TR/owl2-profiles/#Data_Ranges) data ranges | `check_data_range`, `check_axiom_data_ranges` | `data_ranges.rs`, `axiom_data_ranges.rs` |

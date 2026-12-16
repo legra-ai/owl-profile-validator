@@ -1,10 +1,10 @@
 use owl_structural_model::{
-    Axiom, BlankNodeId, BuiltInEntity, ObjectPropertyExpression, OwlLiteral,
-    SubObjectPropertyExpression,
+    Axiom, BuiltInEntity, ObjectPropertyExpression, SubObjectPropertyExpression,
 };
 
-use crate::property_hierarchy::{
-    PropertyHierarchy, PropertyHierarchyWorkLimit, PropertyNode, WorkBudget,
+use crate::{
+    property_hierarchy::{PropertyHierarchy, PropertyHierarchyWorkLimit, PropertyNode, WorkBudget},
+    scan::{AxiomPosition, ClosureCheck},
 };
 
 /// Why a property chain axiom admits no regular order.
@@ -21,16 +21,16 @@ pub enum RegularityCondition {
 
 /// A property chain axiom that violates the OWL 2 DL regularity restriction.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IrregularPropertyChain<'a, L = OwlLiteral, B = BlankNodeId> {
-    pub axiom: &'a Axiom<L, B>,
-    pub member: &'a ObjectPropertyExpression,
+pub struct IrregularPropertyChain {
+    pub position: AxiomPosition,
+    pub member: ObjectPropertyExpression,
     pub condition: RegularityCondition,
 }
 
-/// Check the OWL 2 DL restriction on the object property hierarchy of
+/// Checks the OWL 2 DL restriction on the object property hierarchy of
 /// Structural Specification §11.1.
 ///
-/// Supply the complete axiom closure, including imports. Each chain axiom
+/// Scan the complete axiom closure, including imports. Each chain axiom
 /// `SubObjectPropertyOf(ObjectPropertyChain(P1 ... Pn) P)` determines which
 /// members must precede `P` in the strict order `<`: none when `P` is
 /// `owl:topObjectProperty` or the chain is `P P`, which also covers
@@ -43,56 +43,77 @@ pub struct IrregularPropertyChain<'a, L = OwlLiteral, B = BlankNodeId> {
 /// order edge, however the two kinds alternate. Without this reading
 /// `X A ⊑ B`, `B ⊑ C`, `C Y ⊑ D`, `D ⊑ A` would yield the context-free
 /// `X A Y ⊑ A`. OWLAPI's `OWLObjectPropertyManager` likewise closes chain
-/// members and sub-properties into one ordering. The diagnostic borrows the
-/// chain axiom and member of the first order edge inside such a cycle.
+/// members and sub-properties into one ordering. The diagnostic names the
+/// position of the chain axiom and the member of the first order edge inside
+/// such a cycle; a chain that starts and ends with its superproperty stops
+/// the scan at once.
 ///
 /// One work unit covers an axiom visit, a chain member, or a graph edge
 /// traversal. Exhaustion returns an error. Auxiliary state is indexed by the
 /// property vocabulary, never by the axiom count.
-pub fn check_property_hierarchy_regularity<L, B>(
-    axioms: &[Axiom<L, B>],
-    max_work: usize,
-) -> Result<Option<IrregularPropertyChain<'_, L, B>>, PropertyHierarchyWorkLimit> {
-    let mut budget = WorkBudget::new(max_work);
-    let mut graph = OrderGraph::default();
-    for axiom in axioms {
-        budget.step()?;
-        graph.hierarchy.record(axiom, &mut budget)?;
-        if let Some(violation) = graph.require(axiom, &mut budget)? {
-            return Ok(Some(violation));
-        }
-    }
-    graph.find_cycle(&mut budget)
+pub struct PropertyHierarchyRegularity {
+    budget: WorkBudget,
+    graph: OrderGraph,
+    found: Option<IrregularPropertyChain>,
 }
 
-struct OrderEdge<'a, L, B> {
-    target: PropertyNode,
-    axiom: &'a Axiom<L, B>,
-    member: &'a ObjectPropertyExpression,
-}
-
-struct OrderGraph<'a, L, B> {
-    hierarchy: PropertyHierarchy<'a>,
-    // bounded: one adjacency list per property node holding at most one edge
-    // per distinct target, so at most (2V)^2 entries for V property IRIs.
-    required: Vec<Vec<OrderEdge<'a, L, B>>>,
-}
-
-impl<L, B> Default for OrderGraph<'_, L, B> {
-    fn default() -> Self {
+impl PropertyHierarchyRegularity {
+    /// Allow at most `max_work` work units.
+    #[must_use]
+    pub fn new(max_work: usize) -> Self {
         Self {
-            hierarchy: PropertyHierarchy::default(),
-            required: Vec::new(),
+            budget: WorkBudget::new(max_work),
+            graph: OrderGraph::default(),
+            found: None,
         }
     }
 }
 
-impl<'a, L, B> OrderGraph<'a, L, B> {
-    fn require(
+impl<L, B> ClosureCheck<Axiom<L, B>> for PropertyHierarchyRegularity {
+    type Violation = IrregularPropertyChain;
+    type Error = PropertyHierarchyWorkLimit;
+
+    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+        self.budget.step()?;
+        self.graph.hierarchy.record(axiom, &mut self.budget)?;
+        self.found = self.graph.require(position, axiom, &mut self.budget)?;
+        Ok(())
+    }
+
+    fn is_decided(&self) -> bool {
+        self.found.is_some()
+    }
+
+    fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
+        match self.found {
+            Some(found) => Ok(Some(found)),
+            None => self.graph.find_cycle(&mut self.budget),
+        }
+    }
+}
+
+struct OrderEdge {
+    target: PropertyNode,
+    position: AxiomPosition,
+    member: ObjectPropertyExpression,
+}
+
+#[derive(Default)]
+struct OrderGraph {
+    hierarchy: PropertyHierarchy,
+    // bounded: one adjacency list per property node holding at most one edge
+    // per distinct target, so at most (2V)^2 entries for V property IRIs;
+    // each edge keeps one property expression, not its axiom.
+    required: Vec<Vec<OrderEdge>>,
+}
+
+impl OrderGraph {
+    fn require<L, B>(
         &mut self,
-        axiom: &'a Axiom<L, B>,
+        position: AxiomPosition,
+        axiom: &Axiom<L, B>,
         budget: &mut WorkBudget,
-    ) -> Result<Option<IrregularPropertyChain<'a, L, B>>, PropertyHierarchyWorkLimit> {
+    ) -> Result<Option<IrregularPropertyChain>, PropertyHierarchyWorkLimit> {
         let Axiom::SubObjectPropertyOf {
             sub_property: SubObjectPropertyExpression::Chain(chain),
             super_property,
@@ -112,8 +133,8 @@ impl<'a, L, B> OrderGraph<'a, L, B> {
         let preceding = match (first == super_property, last == super_property) {
             (true, true) => {
                 return Ok(Some(IrregularPropertyChain {
-                    axiom,
-                    member: first,
+                    position,
+                    member: first.clone(),
                     condition: RegularityCondition::SuperPropertyAtBothEnds,
                 }));
             }
@@ -126,7 +147,7 @@ impl<'a, L, B> OrderGraph<'a, L, B> {
             budget.step()?;
             let source = self.hierarchy.vocabulary.intern(member);
             for source in [source, source.inverse()] {
-                self.add(source, target, axiom, member);
+                self.add(source, target, position, member);
             }
         }
         Ok(None)
@@ -136,8 +157,8 @@ impl<'a, L, B> OrderGraph<'a, L, B> {
         &mut self,
         source: PropertyNode,
         target: PropertyNode,
-        axiom: &'a Axiom<L, B>,
-        member: &'a ObjectPropertyExpression,
+        position: AxiomPosition,
+        member: &ObjectPropertyExpression,
     ) {
         let count = self.hierarchy.vocabulary.node_count();
         if self.required.len() < count {
@@ -147,8 +168,8 @@ impl<'a, L, B> OrderGraph<'a, L, B> {
         if edges.iter().all(|edge| edge.target != target) {
             edges.push(OrderEdge {
                 target,
-                axiom,
-                member,
+                position,
+                member: member.clone(),
             });
         }
     }
@@ -176,15 +197,15 @@ impl<'a, L, B> OrderGraph<'a, L, B> {
     fn find_cycle(
         &self,
         budget: &mut WorkBudget,
-    ) -> Result<Option<IrregularPropertyChain<'a, L, B>>, PropertyHierarchyWorkLimit> {
+    ) -> Result<Option<IrregularPropertyChain>, PropertyHierarchyWorkLimit> {
         let components = Components::of(self, budget)?;
         for (source, edges) in self.required.iter().enumerate() {
             for edge in edges {
                 budget.step()?;
                 if components.same(source, edge.target.index()) {
                     return Ok(Some(IrregularPropertyChain {
-                        axiom: edge.axiom,
-                        member: edge.member,
+                        position: edge.position,
+                        member: edge.member.clone(),
                         condition: RegularityCondition::OrderCycle,
                     }));
                 }
@@ -204,10 +225,7 @@ struct Components {
 impl Components {
     const UNVISITED: usize = usize::MAX;
 
-    fn of<L, B>(
-        graph: &OrderGraph<'_, L, B>,
-        budget: &mut WorkBudget,
-    ) -> Result<Self, PropertyHierarchyWorkLimit> {
+    fn of(graph: &OrderGraph, budget: &mut WorkBudget) -> Result<Self, PropertyHierarchyWorkLimit> {
         let count = graph.hierarchy.vocabulary.node_count();
         // bounded: Tarjan state is a fixed number of slots per property node.
         let mut index = vec![Self::UNVISITED; count];
