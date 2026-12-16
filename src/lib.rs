@@ -150,7 +150,7 @@ pub use property_usage::{
 };
 
 mod el_chain_ranges;
-pub use el_chain_ranges::{ElChainRangeViolation, ElChainRangeWorkLimit, check_el_chain_ranges};
+pub use el_chain_ranges::{ElChainRangeViolation, ElChainRangeWorkLimit, ElChainRanges};
 
 mod datatype_order;
 pub use datatype_order::{
@@ -228,10 +228,10 @@ pub use property_hierarchy::PropertyHierarchyWorkLimit;
 
 mod simple_properties;
 pub use simple_properties::{
-    NonSimplePropertyViolation, SimplePropertyPosition, check_simple_object_properties,
+    NonSimplePropertyViolation, SimpleObjectProperties, SimplePropertyPosition,
 };
 
 mod property_regularity;
 pub use property_regularity::{
-    IrregularPropertyChain, RegularityCondition, check_property_hierarchy_regularity,
+    IrregularPropertyChain, PropertyHierarchyRegularity, RegularityCondition,
 };
