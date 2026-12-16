@@ -114,3 +114,62 @@ fn check_expression<'a, L, B>(
     }
     None
 }
+
+/// An inverse property used as a direct operand in an EL axiom.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElAxiomObjectPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
+    pub axiom: &'a Axiom<L, B>,
+    pub property: &'a ObjectPropertyExpression,
+}
+
+/// Check direct object property expressions under OWL 2 Profiles section 2.2.2.
+///
+/// Includes chain members and key properties. The class-expression checker
+/// covers nested property expressions. Axiom forms, including
+/// InverseObjectProperties, are checked independently.
+pub fn check_el_axiom_object_properties<L, B>(
+    axiom: &Axiom<L, B>,
+) -> Option<ElAxiomObjectPropertyViolation<'_, L, B>> {
+    use Axiom::*;
+    use owl_structural_model::SubObjectPropertyExpression;
+
+    let operands = match axiom {
+        SubObjectPropertyOf {
+            sub_property,
+            super_property,
+            ..
+        } => {
+            let sub = match sub_property {
+                SubObjectPropertyExpression::Property(property) => std::slice::from_ref(property),
+                SubObjectPropertyExpression::Chain(chain) => chain.as_slice(),
+            };
+            let property = sub
+                .iter()
+                .chain(std::iter::once(super_property))
+                .find(is_inverse)?;
+            return Some(ElAxiomObjectPropertyViolation { axiom, property });
+        }
+        FunctionalObjectProperty { property, .. }
+        | InverseFunctionalObjectProperty { property, .. }
+        | ReflexiveObjectProperty { property, .. }
+        | IrreflexiveObjectProperty { property, .. }
+        | SymmetricObjectProperty { property, .. }
+        | AsymmetricObjectProperty { property, .. }
+        | TransitiveObjectProperty { property, .. }
+        | ObjectPropertyDomain { property, .. }
+        | ObjectPropertyRange { property, .. }
+        | ObjectPropertyAssertion { property, .. }
+        | NegativeObjectPropertyAssertion { property, .. } => std::slice::from_ref(property),
+        EquivalentObjectProperties { properties, .. }
+        | DisjointObjectProperties { properties, .. } => properties.as_slice(),
+        InverseObjectProperties { properties, .. } => properties.as_slice(),
+        HasKey { properties, .. } => properties.object_properties(),
+        _ => return None,
+    };
+    let property = operands.iter().find(is_inverse)?;
+    Some(ElAxiomObjectPropertyViolation { axiom, property })
+}
+
+fn is_inverse(expression: &&ObjectPropertyExpression) -> bool {
+    matches!(expression, ObjectPropertyExpression::InverseOf(_))
+}

@@ -75,3 +75,8 @@ It interprets the shared model's ordinary language-tagged strings as OWL 2
 `rdf:PlainLiteral`. Use
 `check_ontology_annotation_literal_datatypes` for ontology-level annotations,
 including nested annotations. Lexical validation requires a separate check.
+
+`check_el_axiom_object_properties` checks direct object property operands
+against the EL named-property grammar, including property-chain members and
+key properties. It returns the offending inverse expression and enclosing
+axiom. Use `check_el_class_expressions` for properties nested inside classes.
