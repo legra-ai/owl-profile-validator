@@ -130,3 +130,6 @@ pub use literal::{
 
 mod rl_properties;
 pub use rl_properties::{RlPredefinedPropertyViolation, check_rl_predefined_properties};
+
+mod el_chain_ranges;
+pub use el_chain_ranges::{ElChainRangeViolation, ElChainRangeWorkLimit, check_el_chain_ranges};
