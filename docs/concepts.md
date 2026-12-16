@@ -86,6 +86,6 @@ collect the closure and pass all its axioms in.
 Global checks can be expensive on huge ontologies. They take a work budget
 (`max_work` or `max_visits`): a maximum number of steps. If the budget runs out
 the check returns an error instead of running indefinitely. See
-[Getting started](getting-started.md#global-checks-need-the-closure-and-a-budget).
+[Getting started](getting-started.md#closure-checks-stream-the-imports-closure).
 
 Next: [Getting started](getting-started.md).
