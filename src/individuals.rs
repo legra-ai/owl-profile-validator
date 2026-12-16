@@ -23,6 +23,20 @@ pub fn check_assertion_individuals<L, B>(
     if profile == Profile::Rl {
         return None;
     }
+    let individual = check_direct_assertion_individuals(axiom, |individual| {
+        matches!(individual, Individual::Anonymous(_)).then_some(individual)
+    })?;
+    Some(AssertionIndividualViolation {
+        profile,
+        axiom,
+        individual,
+    })
+}
+
+pub(crate) fn check_direct_assertion_individuals<'a, L, B, V>(
+    axiom: &'a Axiom<L, B>,
+    mut check: impl FnMut(&'a Individual<B>) -> Option<V>,
+) -> Option<V> {
     use Axiom::*;
     let operands: &[&Individual<B>] = match axiom {
         ClassAssertion { individual, .. } => &[individual],
@@ -32,22 +46,9 @@ pub fn check_assertion_individuals<L, B>(
             &[source]
         }
         SameIndividual { individuals, .. } | DifferentIndividuals { individuals, .. } => {
-            return violation(profile, axiom, individuals.iter());
+            return individuals.iter().find_map(check);
         }
         _ => return None,
     };
-    violation(profile, axiom, operands.iter().copied())
-}
-
-fn violation<'a, L, B>(
-    profile: Profile,
-    axiom: &'a Axiom<L, B>,
-    mut operands: impl Iterator<Item = &'a Individual<B>>,
-) -> Option<AssertionIndividualViolation<'a, L, B>> {
-    let individual = operands.find(|individual| matches!(individual, Individual::Anonymous(_)))?;
-    Some(AssertionIndividualViolation {
-        profile,
-        axiom,
-        individual,
-    })
+    operands.iter().copied().find_map(&mut check)
 }
