@@ -132,9 +132,7 @@ mod lexical_space;
 pub use lexical_space::{LexicalSpace, Undecided};
 
 mod datatype_admission;
-pub use datatype_admission::{
-    DatatypeAdmissionWorkLimit, UndefinedDatatype, check_datatype_admission,
-};
+pub use datatype_admission::{DatatypeAdmission, DatatypeAdmissionWorkLimit, UndefinedDatatype};
 
 mod datatype_declarations;
 pub use datatype_declarations::{ExcludedDatatypeDeclaration, check_datatype_declaration};
@@ -156,18 +154,16 @@ pub use el_chain_ranges::{ElChainRangeViolation, ElChainRangeWorkLimit, check_el
 
 mod datatype_order;
 pub use datatype_order::{
-    DatatypeDefinitionCycle, DatatypeOrderWorkLimit, check_datatype_definition_order,
+    DatatypeDefinitionCycle, DatatypeDefinitionOrder, DatatypeOrderWorkLimit,
 };
 
 mod datatype_definitions;
 pub use datatype_definitions::{
-    DatatypeDefinitionLimit, DatatypeDefinitionViolation, check_datatype_definitions,
+    DatatypeDefinitionLimit, DatatypeDefinitionViolation, DatatypeDefinitions,
 };
 
 mod defined_datatype_uses;
-pub use defined_datatype_uses::{
-    DefinedDatatypeOperand, DefinedDatatypeUse, check_defined_datatype_uses,
-};
+pub use defined_datatype_uses::{DefinedDatatypeOperand, DefinedDatatypeUse, DefinedDatatypeUses};
 
 mod declaration_disjointness;
 pub use declaration_disjointness::{
@@ -189,6 +185,8 @@ pub use annotation_declarations::{
 
 mod declaration_index;
 pub use declaration_index::AnnotationOrdinal;
+
+mod first_occurrence;
 
 mod scan;
 pub use scan::{AxiomPosition, ClosureCheck, ScanError};

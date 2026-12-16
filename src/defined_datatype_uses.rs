@@ -1,92 +1,128 @@
-use std::collections::HashMap;
+use std::cell::RefCell;
 
-use owl_structural_model::{Axiom, BlankNodeId, DataRange, OwlLiteral};
+use owl_structural_model::{Axiom, DataRange, OwlLiteral};
 
-use crate::DatatypeDefinitionLimit;
-use crate::data_range::check_axiom_operands;
-use crate::literal::{check_annotation_literals, check_range_operands, owl_literal_datatype};
+use crate::{
+    DatatypeDefinitionLimit,
+    data_range::check_axiom_operands,
+    first_occurrence::{FirstOccurrences, Occurrence, OccurrenceCounter},
+    literal::{check_annotation_literals, check_range_operands, owl_literal_datatype},
+    scan::{AxiomPosition, ClosureCheck},
+    vocabulary_iri::VocabularyIri,
+};
 
 /// A structural operand requiring a datatype with lexical forms or facets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DefinedDatatypeOperand<'a> {
-    Restriction(&'a DataRange),
-    Literal(&'a OwlLiteral),
+pub enum DefinedDatatypeOperand {
+    Restriction,
+    Literal,
 }
 
-/// The offending operand, its enclosing axiom, and the defining axiom.
+/// The first offending use of a defined datatype and its first definition.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DefinedDatatypeUse<'a, B = BlankNodeId> {
-    pub axiom: &'a Axiom<OwlLiteral, B>,
-    pub definition: &'a Axiom<OwlLiteral, B>,
-    pub operand: DefinedDatatypeOperand<'a>,
+pub struct DefinedDatatypeUse {
+    pub position: AxiomPosition,
+    pub datatype: VocabularyIri,
+    pub definition: AxiomPosition,
+    pub operand: DefinedDatatypeOperand,
 }
 
-/// Check the defined-datatype restriction and literal rules in OWL 2
-/// Structural Specification §9.4 throughout a caller-supplied axiom closure.
+/// Checks the defined-datatype restriction and literal rules in OWL 2
+/// Structural Specification §9.4 throughout a scanned axiom closure.
 ///
-/// Supply all axioms including imports. The index pass borrows the first
-/// definition of each datatype. The use pass checks nested class and range
-/// operands and axiom annotations. Plain named range uses are allowed.
-/// The caller's budget counts visits in both passes, independently of the
-/// cost of traversing caller-owned nested operands. Ontology annotations
-/// outside axioms and the validity of the definitions are separate checks.
-pub fn check_defined_datatype_uses<'a, B>(
-    axioms: &'a [Axiom<OwlLiteral, B>],
-    max_axiom_visits: usize,
-) -> Result<Option<DefinedDatatypeUse<'a, B>>, DatatypeDefinitionLimit> {
-    let limit = DatatypeDefinitionLimit {
-        limit: max_axiom_visits,
-    };
-    let remaining = max_axiom_visits.checked_sub(axioms.len()).ok_or(limit)?;
-    let mut definitions = HashMap::new();
-    for axiom in axioms {
-        if let Axiom::DatatypeDefinition { datatype, .. } = axiom {
-            definitions.entry(datatype.as_str()).or_insert(axiom);
+/// Scan all axioms including imports. The check notes the first definition
+/// of each datatype and the first restriction or literal operand of each
+/// datatype, in nested class and range operands and axiom annotations. A
+/// definition may follow the uses it forbids, so the verdict is the earliest
+/// use of a datatype defined anywhere in the closure. Plain named range uses
+/// are allowed. State holds positions per datatype IRI, never an axiom. The
+/// budget counts axiom visits, independently of the cost of traversing
+/// nested operands. Ontology annotations outside axioms and the validity of
+/// the definitions are separate checks.
+pub struct DefinedDatatypeUses {
+    seen: usize,
+    limit: usize,
+    definitions: FirstOccurrences<()>,
+    uses: FirstOccurrences<DefinedDatatypeOperand>,
+}
+
+impl DefinedDatatypeUses {
+    /// Allow at most `max_axiom_visits` observed axioms.
+    #[must_use]
+    pub fn new(max_axiom_visits: usize) -> Self {
+        Self {
+            seen: 0,
+            limit: max_axiom_visits,
+            definitions: FirstOccurrences::default(),
+            uses: FirstOccurrences::default(),
         }
-    }
-    if definitions.is_empty() {
-        return Ok(None);
     }
 
-    for (index, axiom) in axioms.iter().enumerate() {
-        if index == remaining {
-            return Err(limit);
+    fn note(&mut self, datatype: &str, occurrence: Occurrence, operand: DefinedDatatypeOperand) {
+        self.uses.record(datatype, occurrence, operand);
+    }
+}
+
+impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DefinedDatatypeUses {
+    type Violation = DefinedDatatypeUse;
+    type Error = DatatypeDefinitionLimit;
+
+    fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<OwlLiteral, B>,
+    ) -> Result<(), Self::Error> {
+        if self.seen == self.limit {
+            return Err(DatatypeDefinitionLimit { limit: self.limit });
         }
-        let find = |datatype, operand| {
-            definitions
-                .get(datatype)
-                .map(|&definition| DefinedDatatypeUse {
-                    axiom,
-                    definition,
-                    operand,
-                })
+        self.seen += 1;
+        let counter = OccurrenceCounter::new(position);
+        if let Axiom::DatatypeDefinition { datatype, .. } = axiom {
+            self.definitions
+                .record(datatype.as_str(), counter.next(), ());
+        }
+        let state = RefCell::new(self);
+        let note = |datatype: &str, operand| {
+            state.borrow_mut().note(datatype, counter.next(), operand);
+            None::<()>
         };
-        let check_literal = |literal| {
-            find(
+        let note_literal = |literal| {
+            note(
                 owl_literal_datatype(literal),
-                DefinedDatatypeOperand::Literal(literal),
+                DefinedDatatypeOperand::Literal,
             )
         };
-        let check_restriction = |range: &'a DataRange| match range {
-            DataRange::DatatypeRestriction { datatype, .. } => find(
-                datatype.as_str(),
-                DefinedDatatypeOperand::Restriction(range),
-            ),
+        let note_restriction = |range: &DataRange| match range {
+            DataRange::DatatypeRestriction { datatype, .. } => {
+                note(datatype.as_str(), DefinedDatatypeOperand::Restriction)
+            }
             _ => None,
         };
-        if let Some(violation) = check_axiom_operands(
+        check_axiom_operands(
             axiom,
-            |range| check_range_operands(range, &check_restriction, &check_literal),
-            check_literal,
+            |range| check_range_operands(range, &note_restriction, &note_literal),
+            note_literal,
             |_| None,
-        )
-        .or_else(|| {
-            check_annotation_literals(axiom.annotations().as_slice(), |_, literal| {
-                check_literal(literal)
-            })
-        }) {
-            return Ok(Some(violation));
-        }
+        );
+        check_annotation_literals(axiom.annotations().as_slice(), |_, literal| {
+            note_literal(literal)
+        });
+        Ok(())
     }
-    Ok(None)
+
+    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+        Ok(self
+            .uses
+            .earliest(|datatype| self.definitions.contains(datatype.as_str()))
+            .map(|(datatype, occurrence, operand)| DefinedDatatypeUse {
+                position: occurrence.position,
+                datatype: datatype.clone(),
+                definition: self
+                    .definitions
+                    .get(datatype.as_str())
+                    .map(|(definition, ())| definition.position)
+                    .expect("filtered to defined datatypes"),
+                operand: *operand,
+            }))
+    }
 }
