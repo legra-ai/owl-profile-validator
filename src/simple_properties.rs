@@ -1,5 +1,5 @@
 use owl_structural_model::{
-    Axiom, BlankNodeId, ClassExpression, ObjectPropertyExpression, OwlLiteral,
+    Axiom, BlankNodeId, BuiltInEntity, ClassExpression, ObjectPropertyExpression, OwlLiteral,
     SubObjectPropertyExpression,
 };
 
@@ -34,7 +34,8 @@ pub struct NonSimplePropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// Specification §11.1.
 ///
 /// Supply the complete axiom closure, including imports. A property is
-/// composite when it, or its inverse, is transitive or the superproperty of a
+/// composite when it is `owl:topObjectProperty` or `owl:bottomObjectProperty`,
+/// or when it, or its inverse, is transitive or the superproperty of a
 /// property chain. It is non-simple when a composite property reaches it
 /// through the dependency relation `→` built from subproperty, equivalence,
 /// inverse and symmetry axioms, which is closed under inverses. Non-simple
@@ -73,6 +74,15 @@ pub fn check_simple_object_properties<L, B>(
         }
     }
 
+    for builtin in [
+        BuiltInEntity::TopObjectProperty,
+        BuiltInEntity::BottomObjectProperty,
+    ] {
+        if let Some(node) = hierarchy.vocabulary.lookup_iri(builtin.as_str()) {
+            composite.extend([node, node.inverse()]);
+        }
+    }
+
     // bounded: one flag per property node; the walk's stack holds at most
     // one entry per distinct dependency edge.
     let mut non_simple = vec![false; hierarchy.vocabulary.node_count()];
@@ -85,10 +95,11 @@ pub fn check_simple_object_properties<L, B>(
     }
 
     let is_non_simple = |property: &ObjectPropertyExpression| {
-        hierarchy
-            .vocabulary
-            .lookup(property)
-            .is_some_and(|node| non_simple[node.index()])
+        is_top_or_bottom(property)
+            || hierarchy
+                .vocabulary
+                .lookup(property)
+                .is_some_and(|node| non_simple[node.index()])
     };
     for axiom in axioms {
         budget.step()?;
@@ -101,6 +112,19 @@ pub fn check_simple_object_properties<L, B>(
         }
     }
     Ok(None)
+}
+
+/// `owl:topObjectProperty` and `owl:bottomObjectProperty` are composite in
+/// either polarity (§11.1).
+fn is_top_or_bottom(property: &ObjectPropertyExpression) -> bool {
+    let (ObjectPropertyExpression::Named(iri) | ObjectPropertyExpression::InverseOf(iri)) =
+        property;
+    [
+        BuiltInEntity::TopObjectProperty,
+        BuiltInEntity::BottomObjectProperty,
+    ]
+    .iter()
+    .any(|builtin| builtin.as_str() == iri.as_str())
 }
 
 fn restricted_operand<'a, L, B>(

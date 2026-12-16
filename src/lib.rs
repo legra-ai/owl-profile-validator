@@ -131,6 +131,9 @@ pub use literal::{
 mod lexical_space;
 pub use lexical_space::{LexicalSpace, Undecided};
 
+mod datatype_declarations;
+pub use datatype_declarations::{ExcludedDatatypeDeclaration, check_datatype_declaration};
+
 mod literal_lexical;
 pub use literal_lexical::{
     IllTypedAnnotationLiteral, IllTypedLiteral, UndecidedLiteral,
