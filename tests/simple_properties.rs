@@ -179,3 +179,57 @@ fn subproperties_of_composite_properties_stay_simple() {
         Err(PropertyHierarchyWorkLimit { limit: 2 })
     );
 }
+
+const TOP: &str = "http://www.w3.org/2002/07/owl#topObjectProperty";
+const BOTTOM: &str = "http://www.w3.org/2002/07/owl#bottomObjectProperty";
+
+/// §11.1: `owl:topObjectProperty` and `owl:bottomObjectProperty` are
+/// composite, so they and every property they reach through `→` are
+/// non-simple.
+#[test]
+fn top_and_bottom_object_properties_are_composite() {
+    for builtin in [TOP, BOTTOM] {
+        let direct: [Axiom; 1] = [Axiom::FunctionalObjectProperty {
+            property: role(builtin),
+            annotations: Default::default(),
+        }];
+        let violation = check_simple_object_properties(&direct, 100)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            violation.position,
+            SimplePropertyPosition::FunctionalObjectProperty
+        );
+
+        let nested = [subclass(ClassExpression::ObjectHasSelf {
+            property: inverse(builtin),
+        })];
+        assert!(
+            check_simple_object_properties(&nested, 100)
+                .unwrap()
+                .is_some()
+        );
+    }
+    let reached = [
+        sub(role(BOTTOM), role("urn:p")),
+        Axiom::IrreflexiveObjectProperty {
+            property: role("urn:p"),
+            annotations: Default::default(),
+        },
+    ];
+    let violation = check_simple_object_properties(&reached, 100)
+        .unwrap()
+        .unwrap();
+    assert_eq!(violation.property, &role("urn:p"));
+    let unrelated = [
+        sub(role("urn:p"), role(TOP)),
+        Axiom::IrreflexiveObjectProperty {
+            property: role("urn:p"),
+            annotations: Default::default(),
+        },
+    ];
+    assert_eq!(
+        check_simple_object_properties(&unrelated, 100).unwrap(),
+        None
+    );
+}

@@ -200,6 +200,8 @@ restriction of [Structural Specification §11.1](https://www.w3.org/TR/owl2-synt
 to a caller-supplied axiom closure, including imports. Transitive properties
 and chain superproperties, and their inverses, are composite; every property
 they reach through subproperty, equivalence, inverse, or symmetry axioms is
+non-simple. `owl:topObjectProperty` and `owl:bottomObjectProperty` are
+composite in either polarity, so they and every property they reach are
 non-simple. The diagnostic borrows the first cardinality or self restriction,
 or functional, inverse-functional, irreflexive, asymmetric, or disjoint
 property axiom that uses a non-simple property, and names its position.
@@ -241,3 +243,12 @@ screened by `check_axiom_form`. Domain and range class positions (§3.2.5,
 `check_rl_class_positions`, and data ranges by `check_axiom_data_ranges`.
 Data property expressions are IRIs in every profile, so their positions add
 no separate rule beyond these.
+`check_datatype_declaration` reports a `Declaration(Datatype(DT))` of an OWL
+2 datatype-map member that the profile excludes
+([Profiles §§2.2.1, 3.2.1, 4.2.1](https://www.w3.org/TR/owl2-profiles/#Entities)),
+such as `xsd:double` in EL and QL or `owl:rational` in RL. EL and QL admit
+every predefined class and property. RL excludes the four top and bottom
+properties (`check_rl_predefined_properties`) and limits `owl:Thing` through
+its class grammar (`check_rl_class_positions`). OWL 2 DL restricts only
+`owl:topDataProperty` (`check_top_data_property_usage`); the top and bottom
+object properties are composite for the simple-property check.

@@ -93,6 +93,12 @@ impl<'a> PropertyVocabulary<'a> {
         Some(PropertyNode::new(property, inverse))
     }
 
+    /// The named property `iri`, if it occurs in the closure.
+    pub(crate) fn lookup_iri(&self, iri: &str) -> Option<PropertyNode> {
+        let property = *self.properties.get(iri)?;
+        Some(PropertyNode::new(property, false))
+    }
+
     pub(crate) fn node_count(&self) -> usize {
         self.properties.len() * 2
     }
