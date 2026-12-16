@@ -72,5 +72,6 @@ rules are checked independently.
 `check_axiom_literal_datatypes` checks literal datatype admission throughout
 an axiom, including nested class expressions, data ranges and annotations.
 It interprets the shared model's ordinary language-tagged strings as OWL 2
-`rdf:PlainLiteral`. Lexical validation and ontology-level annotations require
-separate checks.
+`rdf:PlainLiteral`. Use
+`check_ontology_annotation_literal_datatypes` for ontology-level annotations,
+including nested annotations. Lexical validation requires a separate check.

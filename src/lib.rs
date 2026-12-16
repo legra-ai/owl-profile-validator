@@ -120,4 +120,7 @@ mod individuals;
 pub use individuals::{AssertionIndividualViolation, check_assertion_individuals};
 
 mod literal;
-pub use literal::{LiteralDatatypeViolation, check_axiom_literal_datatypes};
+pub use literal::{
+    AnnotationLiteralDatatypeViolation, LiteralDatatypeViolation, check_axiom_literal_datatypes,
+    check_ontology_annotation_literal_datatypes,
+};

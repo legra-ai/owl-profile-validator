@@ -1,4 +1,6 @@
-use owl_structural_model::{AnnotationValue, Axiom, BlankNodeId, DataRange, OwlLiteral};
+use owl_structural_model::{
+    Annotation, AnnotationValue, Axiom, BlankNodeId, DataRange, OwlLiteral,
+};
 
 use crate::Profile;
 use crate::data_range::{admits_datatype, check_axiom_operands};
@@ -30,23 +32,51 @@ pub fn check_axiom_literal_datatypes<B>(
         })
     };
     check_axiom_operands(axiom, |range| check_range_literals(range, &check), check).or_else(|| {
-        let mut cursors = vec![axiom.annotations().as_slice().iter()];
-        while let Some(cursor) = cursors.last_mut() {
-            let Some(annotation) = cursor.next() else {
-                cursors.pop();
-                continue;
-            };
-            if let AnnotationValue::Literal(literal) = annotation.value()
-                && let Some(violation) = check(literal)
-            {
-                return Some(violation);
-            }
-            if !annotation.annotations().is_empty() {
-                cursors.push(annotation.annotations().as_slice().iter());
-            }
-        }
-        None
+        check_ontology_annotation_literal_datatypes(profile, axiom.annotations().as_slice()).map(
+            |violation| LiteralDatatypeViolation {
+                profile,
+                axiom,
+                literal: violation.literal,
+            },
+        )
     })
+}
+
+/// An unsupported datatype in the exact annotation holding the literal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnotationLiteralDatatypeViolation<'a, B = BlankNodeId> {
+    pub profile: Profile,
+    pub annotation: &'a Annotation<OwlLiteral, B>,
+    pub literal: &'a OwlLiteral,
+}
+
+/// Check the profile datatype list for ontology annotations, including nested
+/// annotations, in source order. Callers may pass one annotation at a time
+/// as documents stream in. Lexical validity is checked separately.
+pub fn check_ontology_annotation_literal_datatypes<B>(
+    profile: Profile,
+    annotations: &[Annotation<OwlLiteral, B>],
+) -> Option<AnnotationLiteralDatatypeViolation<'_, B>> {
+    let mut cursors = vec![annotations.iter()];
+    while let Some(cursor) = cursors.last_mut() {
+        let Some(annotation) = cursor.next() else {
+            cursors.pop();
+            continue;
+        };
+        if let AnnotationValue::Literal(literal) = annotation.value()
+            && !admits_literal(profile, literal)
+        {
+            return Some(AnnotationLiteralDatatypeViolation {
+                profile,
+                annotation,
+                literal,
+            });
+        }
+        if !annotation.annotations().is_empty() {
+            cursors.push(annotation.annotations().as_slice().iter());
+        }
+    }
+    None
 }
 
 fn admits_literal(profile: Profile, literal: &OwlLiteral) -> bool {
