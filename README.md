@@ -228,3 +228,16 @@ Datatypes outside the map, including `rdfs:Literal`, which has no lexical
 space of its own, are left to the §11.2 datatype restriction. A literal that
 exceeds a mapper's representation or size limit yields `UndecidedLiteral`
 instead of a verdict. EL, QL and RL inherit the requirement from OWL 2 DL.
+
+The property productions of the three profiles are covered by the existing
+checks and pinned by `tests/profile_property_grammars.rs`. QL
+([Profiles §3.2.2](https://www.w3.org/TR/owl2-profiles/#Property_Expressions_2))
+and RL use the structural specification's property expressions, so inverse
+operands are admitted everywhere; EL admits named object properties only
+(`check_el_axiom_object_properties`, `check_el_class_expressions`). The
+permitted object-property, data-property and assertion axiom forms are
+screened by `check_axiom_form`. Domain and range class positions (§3.2.5,
+§4.2.5) are screened by `check_ql_class_positions` and
+`check_rl_class_positions`, and data ranges by `check_axiom_data_ranges`.
+Data property expressions are IRIs in every profile, so their positions add
+no separate rule beyond these.
