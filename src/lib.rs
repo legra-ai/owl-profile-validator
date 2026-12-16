@@ -162,3 +162,9 @@ pub use reserved_vocabulary::{
     OntologyIriPosition, check_reserved_declarations, check_reserved_entity,
     check_reserved_ontology_iri,
 };
+
+mod annotation_declarations;
+pub use annotation_declarations::{
+    AnnotationDeclarationWorkLimit, MissingAnnotationPropertyDeclaration,
+    check_annotation_property_declarations,
+};

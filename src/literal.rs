@@ -76,15 +76,23 @@ pub(crate) fn check_annotation_literals<'a, B, V>(
     annotations: &'a [Annotation<OwlLiteral, B>],
     check: impl Fn(&'a Annotation<OwlLiteral, B>, &'a OwlLiteral) -> Option<V>,
 ) -> Option<V> {
+    find_annotation(annotations, |annotation| match annotation.value() {
+        AnnotationValue::Literal(literal) => check(annotation, literal),
+        _ => None,
+    })
+}
+
+pub(crate) fn find_annotation<'a, L, B, V>(
+    annotations: &'a [Annotation<L, B>],
+    mut check: impl FnMut(&'a Annotation<L, B>) -> Option<V>,
+) -> Option<V> {
     let mut cursors = vec![annotations.iter()];
     while let Some(cursor) = cursors.last_mut() {
         let Some(annotation) = cursor.next() else {
             cursors.pop();
             continue;
         };
-        if let AnnotationValue::Literal(literal) = annotation.value()
-            && let Some(violation) = check(annotation, literal)
-        {
+        if let Some(violation) = check(annotation) {
             return Some(violation);
         }
         if !annotation.annotations().is_empty() {
