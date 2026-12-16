@@ -119,15 +119,13 @@ impl<L: Clone + Eq, B: Clone + Eq> ClosureCheck<Axiom<L, B>> for ElChainRanges<L
             }
             Axiom::ObjectPropertyRange {
                 property, range, ..
-            } => {
-                if !self
-                    .ranges
-                    .iter()
-                    .any(|(_, known, known_range)| known == property && known_range == range)
-                {
-                    self.ranges
-                        .push((position, property.clone(), range.clone()));
-                }
+            } if !self
+                .ranges
+                .iter()
+                .any(|(_, known, known_range)| known == property && known_range == range) =>
+            {
+                self.ranges
+                    .push((position, property.clone(), range.clone()));
             }
             _ => {}
         }

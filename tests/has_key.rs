@@ -6,10 +6,13 @@
 //! deserialized. Profile rules: QL excludes HasKey, EL admits named
 //! properties only, RL restricts the class to subClassExpression.
 
+mod common;
+
+use common::scan;
 use iri_rfc3987::Iri;
 use owl_profile_validator::{
-    Profile, PropertyHierarchyWorkLimit, check_axiom_form, check_rl_class_positions,
-    check_simple_object_properties,
+    Profile, PropertyHierarchyWorkLimit, SimpleObjectProperties, check_axiom_form,
+    check_rl_class_positions,
 };
 use owl_structural_model::{
     Axiom, AxiomAnnotations, ClassExpression, KeyProperties, ObjectPropertyExpression, OperandSet,
@@ -30,8 +33,9 @@ fn a_key_with_no_property_cannot_be_constructed() {
     assert!(KeyProperties::try_new(Vec::new(), vec![iri("urn:d")]).is_ok());
 }
 
-#[test]
-fn keys_may_use_non_simple_properties_in_owl_2_dl() -> Result<(), PropertyHierarchyWorkLimit> {
+#[tokio::test]
+async fn keys_may_use_non_simple_properties_in_owl_2_dl() -> Result<(), PropertyHierarchyWorkLimit>
+{
     let axioms: [Axiom<(), u32>; 2] = [
         Axiom::transitive_object_property(role("urn:p")),
         Axiom::HasKey {
@@ -40,7 +44,7 @@ fn keys_may_use_non_simple_properties_in_owl_2_dl() -> Result<(), PropertyHierar
             annotations: AxiomAnnotations::empty(),
         },
     ];
-    assert_eq!(check_simple_object_properties(&axioms, 100)?, None);
+    assert_eq!(scan(SimpleObjectProperties::new(100), &axioms).await?, None);
     Ok(())
 }
 

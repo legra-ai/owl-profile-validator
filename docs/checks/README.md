@@ -23,7 +23,7 @@ page explains the rule in plain words first, then lists the functions.
 | Check | EL | QL | RL | OWL 2 DL |
 | --- | :-: | :-: | :-: | :-: |
 | `check_axiom_form` | ✓ | ✓ | ✓ | |
-| `check_el_class_expressions`, `check_el_axiom_object_properties`, `check_el_chain_ranges` | ✓ | | | |
+| `check_el_class_expressions`, `check_el_axiom_object_properties`, `ElChainRanges` | ✓ | | | |
 | `check_ql_class_positions` | | ✓ | | |
 | `check_rl_class_positions`, `check_rl_predefined_properties` | | | ✓ | |
 | `check_datatype_declaration` | ✓ | ✓ | ✓ | |
