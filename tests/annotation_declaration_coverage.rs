@@ -1,6 +1,9 @@
+mod common;
+
+use common::scan;
 use iri_rfc3987::Iri;
 use owl_profile_validator::{
-    AnnotationDeclarationWorkLimit, check_annotation_property_declarations,
+    AnnotationDeclarationWorkLimit, AnnotationPropertyDeclarationCoverage, AxiomPosition,
 };
 use owl_structural_model::{Annotation, AnnotationValue, Axiom, AxiomAnnotations, Entity};
 
@@ -15,8 +18,8 @@ fn annotation(property: &str) -> Annotation {
     )
 }
 
-#[test]
-fn nested_use_requires_its_actual_kind_across_the_complete_closure() {
+#[tokio::test]
+async fn nested_use_requires_its_actual_kind_across_the_complete_closure() {
     let nested = annotation("urn:required");
     let outer = annotation("http://www.w3.org/2000/01/rdf-schema#comment")
         .with_annotations(AxiomAnnotations::new(vec![nested.clone()]));
@@ -27,31 +30,29 @@ fn nested_use_requires_its_actual_kind_across_the_complete_closure() {
 
     let incomplete = [annotated.clone(), wrong_kind];
     assert_eq!(
-        check_annotation_property_declarations(&incomplete, 4),
-        Err(AnnotationDeclarationWorkLimit { limit: 4 })
+        scan(AnnotationPropertyDeclarationCoverage::new(3), &incomplete).await,
+        Err(AnnotationDeclarationWorkLimit { limit: 3 })
     );
-    let failure = check_annotation_property_declarations(&incomplete, 5)
+    let failure = scan(AnnotationPropertyDeclarationCoverage::new(4), &incomplete)
+        .await
         .unwrap()
         .unwrap();
-    assert!(std::ptr::eq(failure.axiom, &incomplete[0]));
+    assert_eq!(failure.position, AxiomPosition::new(0));
     assert_eq!(failure.property, "urn:required");
-    let seen = failure.annotation.unwrap();
-    assert!(std::ptr::eq(
-        seen,
-        &incomplete[0].annotations().as_slice()[0]
-            .annotations()
-            .as_slice()[0]
-    ));
+    // The nested annotation is visited second, after its outer annotation.
+    assert_eq!(failure.annotation.map(|seen| seen.ordinal()), Some(1));
 
     let complete = [annotated, right_kind];
     assert_eq!(
-        check_annotation_property_declarations(&complete, 6).unwrap(),
+        scan(AnnotationPropertyDeclarationCoverage::new(6), &complete)
+            .await
+            .unwrap(),
         None
     );
 }
 
-#[test]
-fn checks_assertions_and_every_annotation_schema_operand() {
+#[tokio::test]
+async fn checks_assertions_and_every_annotation_schema_operand() {
     let missing = "urn:missing";
     let builtin = "http://www.w3.org/2002/07/owl#versionInfo";
     let axioms: [Axiom; 5] = [
@@ -84,18 +85,21 @@ fn checks_assertions_and_every_annotation_schema_operand() {
     ];
     for axiom in axioms {
         let incomplete = [axiom.clone()];
-        let failure = check_annotation_property_declarations(&incomplete, 2)
+        let failure = scan(AnnotationPropertyDeclarationCoverage::new(2), &incomplete)
+            .await
             .unwrap()
             .unwrap();
         assert_eq!(failure.property, missing);
         assert!(failure.annotation.is_none());
-        assert!(std::ptr::eq(failure.axiom, &incomplete[0]));
+        assert_eq!(failure.position, AxiomPosition::new(0));
         let declared = [
             axiom,
             Axiom::declaration(Entity::annotation_property(iri(missing))),
         ];
         assert_eq!(
-            check_annotation_property_declarations(&declared, 4).unwrap(),
+            scan(AnnotationPropertyDeclarationCoverage::new(4), &declared)
+                .await
+                .unwrap(),
             None
         );
     }

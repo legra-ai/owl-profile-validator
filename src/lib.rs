@@ -171,22 +171,30 @@ pub use defined_datatype_uses::{
 
 mod declaration_disjointness;
 pub use declaration_disjointness::{
-    DeclarationConflict, DeclarationLimit, check_declaration_disjointness,
+    DeclarationConflict, DeclarationDisjointness, DeclarationLimit, DeclarationWitness,
 };
 
 mod reserved_vocabulary;
 pub use reserved_vocabulary::{
-    OntologyIriPosition, check_reserved_declarations, check_reserved_entity,
+    OntologyIriPosition, ReservedDeclaration, ReservedDeclarations, check_reserved_entity,
     check_reserved_ontology_iri,
 };
 
 mod annotation_declarations;
 pub use annotation_declarations::{
-    AnnotationDeclarationWorkLimit, EntityDeclarationWorkLimit,
-    MissingAnnotationPropertyDeclaration, MissingEntityDeclaration,
-    check_annotation_property_declarations, check_entity_declarations,
-    check_entity_declarations_with_literal_datatype,
+    AnnotationDeclarationWorkLimit, AnnotationPropertyDeclarationCoverage,
+    EntityDeclarationCoverage, EntityDeclarationWorkLimit, MissingAnnotationPropertyDeclaration,
+    MissingEntityDeclaration, OwlLiteralDatatype,
 };
+
+mod declaration_index;
+pub use declaration_index::AnnotationOrdinal;
+
+mod scan;
+pub use scan::{AxiomPosition, ClosureCheck, ScanError};
+
+mod vocabulary_iri;
+pub use vocabulary_iri::VocabularyIri;
 
 mod ontology_document;
 pub use ontology_document::{DocumentId, OntologyDocument, ScopedAnonymous};

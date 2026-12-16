@@ -1,6 +1,7 @@
 use owl_structural_model::{Axiom, Entity, OntologyId};
 
-use crate::declaration_disjointness::{DeclarationLimit, builtin_kind};
+use crate::declaration_disjointness::{AxiomBudget, DeclarationLimit, builtin_kind};
+use crate::scan::{AxiomPosition, ClosureCheck};
 
 /// The first ontology identity field that uses a reserved IRI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,23 +48,57 @@ pub fn check_reserved_entity(entity: &Entity) -> Option<&Entity> {
     .then_some(entity)
 }
 
-/// Return the first axiom declaring an entity with a reserved IRI in the
-/// wrong role. Supply the axiom closure, including imports. Every visited axiom
-/// consumes budget. This scan allocates no storage and checks declaration
-/// operands. Other entity operands can be checked with `check_reserved_entity`.
-pub fn check_reserved_declarations<L, B>(
-    axioms: &[Axiom<L, B>],
-    max_axioms: usize,
-) -> Result<Option<&Axiom<L, B>>, DeclarationLimit> {
-    for (index, axiom) in axioms.iter().enumerate() {
-        if index == max_axioms {
-            return Err(DeclarationLimit { limit: max_axioms });
-        }
-        if let Axiom::Declaration { entity, .. } = axiom
-            && check_reserved_entity(entity).is_some()
-        {
-            return Ok(Some(axiom));
+/// A declaration of an entity whose reserved IRI is used in the wrong role.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReservedDeclaration {
+    pub position: AxiomPosition,
+    pub entity: Entity,
+}
+
+/// Finds the first axiom declaring an entity with a reserved IRI in the
+/// wrong role. Scan the axiom closure, including imports. Every observed
+/// axiom consumes budget. The check retains no state besides the verdict and
+/// stops pulling input once it is found. It checks declaration operands;
+/// other entity operands can be checked with `check_reserved_entity`.
+#[derive(Debug, Clone)]
+pub struct ReservedDeclarations {
+    budget: AxiomBudget,
+    found: Option<ReservedDeclaration>,
+}
+
+impl ReservedDeclarations {
+    /// Allow at most `max_axioms` observed axioms.
+    #[must_use]
+    pub fn new(max_axioms: usize) -> Self {
+        Self {
+            budget: AxiomBudget::new(max_axioms),
+            found: None,
         }
     }
-    Ok(None)
+}
+
+impl<L, B> ClosureCheck<Axiom<L, B>> for ReservedDeclarations {
+    type Violation = ReservedDeclaration;
+    type Error = DeclarationLimit;
+
+    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+        self.budget.visit()?;
+        if let Axiom::Declaration { entity, .. } = axiom
+            && let Some(entity) = check_reserved_entity(entity)
+        {
+            self.found = Some(ReservedDeclaration {
+                position,
+                entity: entity.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    fn is_decided(&self) -> bool {
+        self.found.is_some()
+    }
+
+    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+        Ok(self.found)
+    }
 }

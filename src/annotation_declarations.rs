@@ -1,23 +1,19 @@
-use std::{cell::Cell, collections::HashSet};
+use owl_structural_model::{Axiom, EntityKind, OwlLiteral};
 
-use owl_structural_model::{
-    Annotation, AnnotationValue, Axiom, BlankNodeId, ClassExpression, DataRange, EntityKind,
-    OwlLiteral,
+use crate::{
+    declaration_index::{AnnotationOrdinal, DeclarationIndex},
+    literal::owl_literal_datatype,
+    scan::{AxiomPosition, ClosureCheck},
+    vocabulary_iri::VocabularyIri,
 };
 
-use crate::data_range::check_axiom_operands;
-use crate::declaration_disjointness::builtin_kind;
-use crate::el::check_direct_object_properties;
-use crate::literal::{check_range_operands, find_annotation, owl_literal_datatype};
-use crate::property_usage::{check_class_properties, check_direct_data_properties, object_iri};
-
-/// A missing annotation-property declaration and the exact occurrence.
+/// A missing annotation-property declaration and its first occurrence.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MissingAnnotationPropertyDeclaration<'a, L = OwlLiteral, B = BlankNodeId> {
-    pub axiom: &'a Axiom<L, B>,
-    pub property: &'a str,
+pub struct MissingAnnotationPropertyDeclaration {
+    pub position: AxiomPosition,
+    pub property: VocabularyIri,
     /// The nested annotation when the property occurs in an axiom annotation.
-    pub annotation: Option<&'a Annotation<L, B>>,
+    pub annotation: Option<AnnotationOrdinal>,
 }
 
 /// The check exhausted its caller-owned axiom and annotation visit budget.
@@ -38,38 +34,62 @@ impl std::fmt::Display for AnnotationDeclarationWorkLimit {
 
 impl std::error::Error for AnnotationDeclarationWorkLimit {}
 
-/// Check typing of annotation-property occurrences under OWL 2 Structural
-/// Specification §5.8.1. Supply the complete axiom closure, including imports.
-/// The budget charges one visit per axiom in each of two passes and one visit
-/// per nested annotation in the use pass. The first pass indexes borrowed
-/// declarations. The second checks direct property positions before axiom
-/// annotations and keeps one cursor per open annotation. Table 5 built-ins
-/// require no input declaration.
-/// Ontology-level annotations and other entity roles require separate checks.
-pub fn check_annotation_property_declarations<L, B>(
-    axioms: &[Axiom<L, B>],
-    max_visits: usize,
-) -> Result<Option<MissingAnnotationPropertyDeclaration<'_, L, B>>, AnnotationDeclarationWorkLimit>
-{
-    check_declarations(axioms, max_visits, None::<fn(&L) -> &str>)
-        .map(|result| {
-            result.map(|missing| MissingAnnotationPropertyDeclaration {
-                axiom: missing.axiom,
-                property: missing.iri,
-                annotation: missing.annotation,
-            })
-        })
-        .map_err(|limit| AnnotationDeclarationWorkLimit { limit: limit.limit })
+/// Checks typing of annotation-property occurrences under OWL 2 Structural
+/// Specification §5.8.1. Scan the complete axiom closure, including imports.
+/// The budget charges one visit per axiom and one per nested annotation.
+/// Declarations may follow their uses, so the verdict is the earliest
+/// uncovered use once the closure ends. State holds one entry per declared
+/// or used IRI, never an axiom. Table 5 built-ins require no input
+/// declaration. Ontology-level annotations and other entity roles require
+/// separate checks.
+pub struct AnnotationPropertyDeclarationCoverage {
+    index: DeclarationIndex,
 }
 
-/// The missing declaration kind, exact name, and its occurrence in the closure.
+impl AnnotationPropertyDeclarationCoverage {
+    /// Allow at most `max_visits` axiom and annotation visits.
+    #[must_use]
+    pub fn new(max_visits: usize) -> Self {
+        Self {
+            index: DeclarationIndex::new(max_visits),
+        }
+    }
+
+    fn limit(&self) -> AnnotationDeclarationWorkLimit {
+        AnnotationDeclarationWorkLimit {
+            limit: self.index.limit(),
+        }
+    }
+}
+
+impl<L, B> ClosureCheck<Axiom<L, B>> for AnnotationPropertyDeclarationCoverage {
+    type Violation = MissingAnnotationPropertyDeclaration;
+    type Error = AnnotationDeclarationWorkLimit;
+
+    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+        let limit = self.limit();
+        self.index.observe(position, axiom, None).map_err(|_| limit)
+    }
+
+    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+        Ok(self.index.first_missing().map(|(_, property, site)| {
+            MissingAnnotationPropertyDeclaration {
+                position: site.position,
+                property,
+                annotation: site.annotation,
+            }
+        }))
+    }
+}
+
+/// The missing declaration kind, exact name, and its first occurrence.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MissingEntityDeclaration<'a, L = OwlLiteral, B = BlankNodeId> {
+pub struct MissingEntityDeclaration {
     pub kind: EntityKind,
-    pub iri: &'a str,
-    pub axiom: &'a Axiom<L, B>,
+    pub iri: VocabularyIri,
+    pub position: AxiomPosition,
     /// The nested annotation containing the missing property or literal datatype.
-    pub annotation: Option<&'a Annotation<L, B>>,
+    pub annotation: Option<AnnotationOrdinal>,
 }
 
 /// The closure scan exhausted its visit budget.
@@ -90,176 +110,69 @@ impl std::fmt::Display for EntityDeclarationWorkLimit {
 
 impl std::error::Error for EntityDeclarationWorkLimit {}
 
-/// Check OWL 2 DL §5.8.1 declaration coverage of classes, datatypes, and
-/// property entities throughout the caller-supplied axiom closure.
-/// The shared model's ordinary language-tagged literals have the OWL 2
-/// datatype rdf:PlainLiteral. Other literals use their stored datatype IRI.
-pub fn check_entity_declarations<B>(
-    axioms: &[Axiom<OwlLiteral, B>],
-    max_visits: usize,
-) -> Result<Option<MissingEntityDeclaration<'_, OwlLiteral, B>>, EntityDeclarationWorkLimit> {
-    check_entity_declarations_with_literal_datatype(axioms, max_visits, owl_literal_datatype)
-}
+/// The OWL 2 datatype of a shared-model literal.
+pub type OwlLiteralDatatype = for<'a> fn(&'a OwlLiteral) -> &'a str;
 
-/// Check declaration coverage with a caller-provided datatype accessor for
-/// a custom literal representation. Supply the datatype IRI as used by OWL 2.
-/// Supply the complete axiom closure, including imports. The budget counts
-/// axiom visits in both passes, visits to each class expression, data range,
-/// literal and axiom annotation, each object/data property operand, and named
-/// class or datatype axiom heads. Direct annotation property positions are
-/// covered by the axiom visit because there are at most two. The declaration
-/// index only borrows names. Ontology-level annotations, literal validity,
+/// Checks OWL 2 DL §5.8.1 declaration coverage of classes, datatypes, and
+/// property entities throughout the scanned axiom closure, including imports.
+///
+/// The budget counts axiom visits, visits to each class expression, data
+/// range, literal and axiom annotation, each object/data property operand,
+/// and named class or datatype axiom heads. Direct annotation property
+/// positions are covered by the axiom visit because there are at most two.
+/// Declarations may follow their uses, so the verdict is the earliest
+/// uncovered use once the closure ends. State holds one entry per declared
+/// or used IRI, never an axiom. Ontology-level annotations, literal validity,
 /// and the global rules for datatype definitions require separate checks.
-pub fn check_entity_declarations_with_literal_datatype<L, B>(
-    axioms: &[Axiom<L, B>],
-    max_visits: usize,
-    literal_datatype: impl Fn(&L) -> &str,
-) -> Result<Option<MissingEntityDeclaration<'_, L, B>>, EntityDeclarationWorkLimit> {
-    check_declarations(axioms, max_visits, Some(literal_datatype))
+pub struct EntityDeclarationCoverage<F = OwlLiteralDatatype> {
+    index: DeclarationIndex,
+    literal_datatype: F,
 }
 
-fn check_declarations<L, B>(
-    axioms: &[Axiom<L, B>],
-    max_visits: usize,
-    literal_datatype: Option<impl Fn(&L) -> &str>,
-) -> Result<Option<MissingEntityDeclaration<'_, L, B>>, EntityDeclarationWorkLimit> {
-    let limit = EntityDeclarationWorkLimit { limit: max_visits };
-    let remaining = Cell::new(max_visits.checked_sub(axioms.len()).ok_or(limit)?);
-    let visit = || {
-        let next = remaining.get().checked_sub(1).ok_or(limit)?;
-        remaining.set(next);
-        Ok(())
-    };
-    let mut declarations = HashSet::new();
-    for axiom in axioms {
-        if let Axiom::Declaration { entity, .. } = axiom {
-            declarations.insert((entity.kind(), entity.iri().as_str()));
+impl EntityDeclarationCoverage {
+    /// Check shared-model axioms. Ordinary language-tagged literals have the
+    /// OWL 2 datatype rdf:PlainLiteral; other literals use their stored
+    /// datatype IRI.
+    #[must_use]
+    pub fn new(max_visits: usize) -> Self {
+        Self::with_literal_datatype(max_visits, owl_literal_datatype)
+    }
+}
+
+impl<F> EntityDeclarationCoverage<F> {
+    /// Check axioms of a custom literal representation, whose OWL 2 datatype
+    /// IRI `literal_datatype` supplies.
+    #[must_use]
+    pub fn with_literal_datatype(max_visits: usize, literal_datatype: F) -> Self {
+        Self {
+            index: DeclarationIndex::new(max_visits),
+            literal_datatype,
         }
     }
-    let missing =
-        |kind, iri| !declarations.contains(&(kind, iri)) && builtin_kind(iri) != Some(kind);
-    for axiom in axioms {
-        visit()?;
-        let direct = match axiom {
-            Axiom::AnnotationAssertion { property, .. }
-            | Axiom::AnnotationPropertyDomain { property, .. }
-            | Axiom::AnnotationPropertyRange { property, .. } => Some(property.as_str())
-                .filter(|property| missing(EntityKind::AnnotationProperty, property)),
-            Axiom::SubAnnotationPropertyOf {
-                sub_property,
-                super_property,
-                ..
-            } => [sub_property.as_str(), super_property.as_str()]
-                .into_iter()
-                .find(|property| missing(EntityKind::AnnotationProperty, property)),
-            _ => None,
+}
+
+impl<L, B, F: Fn(&L) -> &str> ClosureCheck<Axiom<L, B>> for EntityDeclarationCoverage<F> {
+    type Violation = MissingEntityDeclaration;
+    type Error = EntityDeclarationWorkLimit;
+
+    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+        let limit = EntityDeclarationWorkLimit {
+            limit: self.index.limit(),
         };
-        if let Some(property) = direct {
-            return Ok(Some(MissingEntityDeclaration {
-                axiom,
-                kind: EntityKind::AnnotationProperty,
-                iri: property,
-                annotation: None,
-            }));
-        }
-        if let Some(literal_datatype) = &literal_datatype {
-            let unresolved = |kind, iri| {
-                missing(kind, iri).then_some(Ok(MissingEntityDeclaration {
-                    axiom,
-                    kind,
-                    iri,
-                    annotation: None,
-                }))
-            };
-            let check_operand = |kind, iri| {
-                if let Err(error) = visit() {
-                    return Some(Err(error));
-                }
-                unresolved(kind, iri)
-            };
-            let check_literal =
-                |literal| check_operand(EntityKind::Datatype, literal_datatype(literal));
-            let check_range = |range| {
-                check_range_operands(
-                    range,
-                    &|range| {
-                        if let Err(error) = visit() {
-                            return Some(Err(error));
-                        }
-                        match range {
-                            DataRange::Datatype(iri)
-                            | DataRange::DatatypeRestriction { datatype: iri, .. } => {
-                                unresolved(EntityKind::Datatype, iri.as_str())
-                            }
-                            _ => None,
-                        }
-                    },
-                    &check_literal,
-                )
-            };
-            let head = match axiom {
-                Axiom::DisjointUnion { class, .. } => {
-                    check_operand(EntityKind::Class, class.as_str())
-                }
-                Axiom::DatatypeDefinition { datatype, .. } => {
-                    check_operand(EntityKind::Datatype, datatype.as_str())
-                }
-                _ => None,
-            };
-            if let Some(result) = head
-                .or_else(|| {
-                    check_direct_object_properties(axiom, |property| {
-                        check_operand(EntityKind::ObjectProperty, object_iri(property))
-                    })
-                })
-                .or_else(|| {
-                    check_direct_data_properties(axiom, true, |iri| {
-                        check_operand(EntityKind::DataProperty, iri)
-                    })
-                })
-                .or_else(|| {
-                    check_axiom_operands(axiom, check_range, check_literal, |class| {
-                        if let Err(error) = visit() {
-                            return Some(Err(error));
-                        }
-                        match class {
-                            ClassExpression::Named(iri) => {
-                                unresolved(EntityKind::Class, iri.as_str())
-                            }
-                            _ => check_class_properties(class, check_operand),
-                        }
-                    })
-                })
-            {
-                return result.map(Some);
-            }
-        }
-        if let Some(result) = find_annotation(axiom.annotations().as_slice(), |annotation| {
-            if let Err(error) = visit() {
-                return Some(Err(error));
-            }
-            let property = annotation.property().as_str();
-            let finding = |kind, iri| {
-                missing(kind, iri).then_some(Ok(MissingEntityDeclaration {
-                    axiom,
-                    kind,
-                    iri,
-                    annotation: Some(annotation),
-                }))
-            };
-            finding(EntityKind::AnnotationProperty, property).or_else(|| {
-                let literal_datatype = literal_datatype.as_ref()?;
-                let AnnotationValue::Literal(literal) = annotation.value() else {
-                    return None;
-                };
-                if let Err(error) = visit() {
-                    return Some(Err(error));
-                }
-                finding(EntityKind::Datatype, literal_datatype(literal))
-            })
-        }) {
-            return result.map(Some);
-        }
+        self.index
+            .observe(position, axiom, Some(&self.literal_datatype))
+            .map_err(|_| limit)
     }
-    Ok(None)
+
+    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+        Ok(self
+            .index
+            .first_missing()
+            .map(|(kind, iri, site)| MissingEntityDeclaration {
+                kind,
+                iri,
+                position: site.position,
+                annotation: site.annotation,
+            }))
+    }
 }

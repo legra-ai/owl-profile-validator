@@ -1,15 +1,30 @@
+mod common;
+
+use common::scan;
 use iri_rfc3987::Iri;
 use owl_profile_validator::{
-    DeclarationConflict, DeclarationLimit, check_declaration_disjointness,
+    AxiomPosition, DeclarationConflict, DeclarationDisjointness, DeclarationLimit,
+    DeclarationWitness,
 };
 use owl_structural_model::{Axiom, Entity, EntityKind};
 
-fn declaration(kind: EntityKind, iri: &str) -> Axiom {
-    Axiom::declaration(Entity::new(kind, Iri::parse_owned(iri.to_owned()).unwrap()))
+fn entity(kind: EntityKind, iri: &str) -> Entity {
+    Entity::new(kind, Iri::parse_owned(iri.to_owned()).unwrap())
 }
 
-#[test]
-fn rejects_each_dl_typing_conflict_in_the_supplied_closure() {
+fn declaration(kind: EntityKind, iri: &str) -> Axiom {
+    Axiom::declaration(entity(kind, iri))
+}
+
+fn witness(ordinal: u64, kind: EntityKind, iri: &str) -> DeclarationWitness {
+    DeclarationWitness {
+        position: AxiomPosition::new(ordinal),
+        entity: entity(kind, iri),
+    }
+}
+
+#[tokio::test]
+async fn rejects_each_dl_typing_conflict_in_the_supplied_closure() {
     use EntityKind::*;
     for (first, second) in [
         (ObjectProperty, DataProperty),
@@ -24,22 +39,22 @@ fn rejects_each_dl_typing_conflict_in_the_supplied_closure() {
                 declaration(second, "urn:entity"),
             ];
             assert_eq!(
-                check_declaration_disjointness(&closure, 2),
+                scan(DeclarationDisjointness::new(2), &closure).await,
                 Err(DeclarationLimit { limit: 2 })
             );
-            let Some(DeclarationConflict::Explicit { first, second }) =
-                check_declaration_disjointness(&closure, 3).unwrap()
-            else {
-                panic!("missing OWL 2 DL declaration conflict");
-            };
-            assert!(std::ptr::eq(first, &closure[0]));
-            assert!(std::ptr::eq(second, &closure[2]));
+            assert_eq!(
+                scan(DeclarationDisjointness::new(3), &closure).await,
+                Ok(Some(DeclarationConflict::Explicit {
+                    first: witness(0, first, "urn:entity"),
+                    second: witness(2, second, "urn:entity"),
+                }))
+            );
         }
     }
 }
 
-#[test]
-fn counts_implicit_declarations_and_allows_cross_family_punning() {
+#[tokio::test]
+async fn counts_implicit_declarations_and_allows_cross_family_punning() {
     use EntityKind::*;
     for (iri, implicit, explicit) in [
         ("http://www.w3.org/2002/07/owl#Nothing", Class, Datatype),
@@ -72,11 +87,11 @@ fn counts_implicit_declarations_and_allows_cross_family_punning() {
     ] {
         let closure = [declaration(explicit, iri)];
         assert_eq!(
-            check_declaration_disjointness(&closure, 1).unwrap(),
-            Some(DeclarationConflict::Implicit {
-                declaration: &closure[0],
+            scan(DeclarationDisjointness::new(1), &closure).await,
+            Ok(Some(DeclarationConflict::Implicit {
+                declaration: witness(0, explicit, iri),
                 builtin_kind: implicit
-            })
+            }))
         );
     }
     let closure = [
@@ -86,5 +101,8 @@ fn counts_implicit_declarations_and_allows_cross_family_punning() {
         declaration(ObjectProperty, "urn:allowed"),
         declaration(Class, "http://www.w3.org/2002/07/owl#Thing"),
     ];
-    assert_eq!(check_declaration_disjointness(&closure, 5).unwrap(), None);
+    assert_eq!(
+        scan(DeclarationDisjointness::new(5), &closure).await,
+        Ok(None)
+    );
 }

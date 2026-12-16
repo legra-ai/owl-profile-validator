@@ -1,5 +1,8 @@
+mod common;
+
+use common::scan;
 use iri_rfc3987::Iri;
-use owl_profile_validator::{EntityDeclarationWorkLimit, check_entity_declarations};
+use owl_profile_validator::{AxiomPosition, EntityDeclarationCoverage, EntityDeclarationWorkLimit};
 use owl_structural_model::{Axiom, ClassExpression, Entity, EntityKind, ObjectPropertyExpression};
 
 fn iri(text: &str) -> Iri<String> {
@@ -10,8 +13,8 @@ fn declaration(kind: EntityKind, text: &str) -> Axiom {
     Axiom::declaration(Entity::new(kind, iri(text)))
 }
 
-#[test]
-fn reports_nested_inverse_role_and_then_missing_filler() {
+#[tokio::test]
+async fn reports_nested_inverse_role_and_then_missing_filler() {
     let use_axiom: Axiom = Axiom::sub_class_of(
         ClassExpression::named(iri("http://www.w3.org/2002/07/owl#Thing")),
         ClassExpression::object_some_values_from(
@@ -23,14 +26,17 @@ fn reports_nested_inverse_role_and_then_missing_filler() {
         use_axiom.clone(),
         declaration(EntityKind::DataProperty, "urn:role"),
     ];
-    let first = check_entity_declarations(&wrong, 6).unwrap().unwrap();
+    let first = scan(EntityDeclarationCoverage::new(6), &wrong)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
-        (first.kind, first.iri),
+        (first.kind, first.iri.as_str()),
         (EntityKind::ObjectProperty, "urn:role")
     );
-    assert!(std::ptr::eq(first.axiom, &wrong[0]));
+    assert_eq!(first.position, AxiomPosition::new(0));
     assert_eq!(
-        check_entity_declarations(&wrong, 5),
+        scan(EntityDeclarationCoverage::new(5), &wrong).await,
         Err(EntityDeclarationWorkLimit { limit: 5 })
     );
 
@@ -38,27 +44,41 @@ fn reports_nested_inverse_role_and_then_missing_filler() {
         use_axiom.clone(),
         declaration(EntityKind::ObjectProperty, "urn:role"),
     ];
-    let second = check_entity_declarations(&right, 7).unwrap().unwrap();
-    assert_eq!((second.kind, second.iri), (EntityKind::Class, "urn:filler"));
+    let second = scan(EntityDeclarationCoverage::new(7), &right)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (second.kind, second.iri.as_str()),
+        (EntityKind::Class, "urn:filler")
+    );
     let complete = [
         use_axiom,
         declaration(EntityKind::ObjectProperty, "urn:role"),
         declaration(EntityKind::Class, "urn:filler"),
     ];
-    assert_eq!(check_entity_declarations(&complete, 10).unwrap(), None);
+    assert_eq!(
+        scan(EntityDeclarationCoverage::new(10), &complete)
+            .await
+            .unwrap(),
+        None
+    );
 }
 
-#[test]
-fn checks_direct_superproperty_and_disjoint_union_head() {
+#[tokio::test]
+async fn checks_direct_superproperty_and_disjoint_union_head() {
     let data: Axiom = Axiom::SubDataPropertyOf {
         sub_property: iri("http://www.w3.org/2002/07/owl#bottomDataProperty"),
         super_property: iri("urn:super"),
         annotations: Default::default(),
     };
     let closure = [data];
-    let violation = check_entity_declarations(&closure, 4).unwrap().unwrap();
+    let violation = scan(EntityDeclarationCoverage::new(4), &closure)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
-        (violation.kind, violation.iri),
+        (violation.kind, violation.iri.as_str()),
         (EntityKind::DataProperty, "urn:super")
     );
 
@@ -72,15 +92,18 @@ fn checks_direct_superproperty_and_disjoint_union_head() {
         annotations: Default::default(),
     };
     let closure = [union];
-    let violation = check_entity_declarations(&closure, 3).unwrap().unwrap();
+    let violation = scan(EntityDeclarationCoverage::new(4), &closure)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
-        (violation.kind, violation.iri),
+        (violation.kind, violation.iri.as_str()),
         (EntityKind::Class, "urn:head")
     );
 }
 
-#[test]
-fn visits_ordered_chain_members_and_multi_property_data_restrictions() {
+#[tokio::test]
+async fn visits_ordered_chain_members_and_multi_property_data_restrictions() {
     let chain = owl_structural_model::ObjectPropertyChain::try_new(vec![
         ObjectPropertyExpression::named(iri("http://www.w3.org/2002/07/owl#topObjectProperty")),
         ObjectPropertyExpression::inverse_of(iri("urn:member")),
@@ -104,9 +127,12 @@ fn visits_ordered_chain_members_and_multi_property_data_restrictions() {
         .unwrap(),
     );
     let initial = [chain_axiom.clone(), restriction.clone()];
-    let missing = check_entity_declarations(&initial, 5).unwrap().unwrap();
+    let missing = scan(EntityDeclarationCoverage::new(12), &initial)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
-        (missing.kind, missing.iri),
+        (missing.kind, missing.iri.as_str()),
         (EntityKind::ObjectProperty, "urn:member")
     );
     let without_column = [
@@ -114,11 +140,12 @@ fn visits_ordered_chain_members_and_multi_property_data_restrictions() {
         restriction.clone(),
         declaration(EntityKind::ObjectProperty, "urn:member"),
     ];
-    let missing = check_entity_declarations(&without_column, 12)
+    let missing = scan(EntityDeclarationCoverage::new(12), &without_column)
+        .await
         .unwrap()
         .unwrap();
     assert_eq!(
-        (missing.kind, missing.iri),
+        (missing.kind, missing.iri.as_str()),
         (EntityKind::DataProperty, "urn:column")
     );
     let complete = [
@@ -127,5 +154,10 @@ fn visits_ordered_chain_members_and_multi_property_data_restrictions() {
         declaration(EntityKind::ObjectProperty, "urn:member"),
         declaration(EntityKind::DataProperty, "urn:column"),
     ];
-    assert_eq!(check_entity_declarations(&complete, 16).unwrap(), None);
+    assert_eq!(
+        scan(EntityDeclarationCoverage::new(16), &complete)
+            .await
+            .unwrap(),
+        None
+    );
 }
