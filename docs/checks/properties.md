@@ -1,0 +1,92 @@
+---
+title: Properties
+parent: The checks
+nav_order: 4
+permalink: /checks/properties/
+---
+
+# Properties
+
+A **property** links things. A **property chain** says "if *x hasParent y* and
+*y hasBrother z*, then *x hasUncle z*". Chains and transitive properties are
+powerful but can make reasoning undecidable, so OWL restricts how they combine
+with other features.
+
+## EL named properties — `check_el_axiom_object_properties`
+
+**Rule:** EL does not allow inverse properties ("*isManagerOf* is the inverse of
+*hasManager*").
+
+Checks direct object-property operands of an axiom, including chain members and
+key properties, and returns the offending inverse expression and its axiom.
+Properties nested inside class expressions are checked by
+`check_el_class_expressions`.
+
+## Property expressions per profile
+
+**Rule:** QL ([Profiles §3.2.2](https://www.w3.org/TR/owl2-profiles/#Property_Expressions_2))
+and RL use OWL's normal property expressions, so inverse properties are allowed
+anywhere. EL allows named object properties only. Data properties are always
+plain names, so they need no rule of their own.
+
+No extra function is needed: the existing checks cover every property
+production, and `tests/profile_property_grammars.rs` pins that coverage.
+
+| Production | Checked by |
+| --- | --- |
+| EL named object properties | `check_el_axiom_object_properties`, `check_el_class_expressions` |
+| Allowed object-property, data-property and assertion axiom kinds | `check_axiom_form` |
+| Domain and range class positions (QL §3.2.5, RL §4.2.5) | `check_ql_class_positions`, `check_rl_class_positions` |
+| Data property ranges | `check_axiom_data_ranges` |
+
+## EL chain ranges — `check_el_chain_ranges` (global)
+
+**Rule:** if a chain implies a property that has a range, the chain's last
+property must already guarantee that range.
+
+Supply the complete closure, including imports, and a work budget. The validator
+follows explicit simple sub-property paths and reports the chain and the range
+axiom its final member fails to satisfy. Running out of budget is an error.
+
+## RL predefined properties — `check_rl_predefined_properties`
+
+**Rule:** RL excludes four built-in properties: `owl:topObjectProperty`,
+`owl:bottomObjectProperty`, `owl:topDataProperty` and `owl:bottomDataProperty`.
+
+Detects them in declarations, direct axiom operands and nested class
+restrictions. The diagnostic names the property IRI, its entity kind and the
+axiom.
+
+## `owl:topDataProperty` — `check_top_data_property_usage`
+
+**Rule (OWL 2 DL):** the "everything-to-every-value" data property may only
+appear as the *super*-property of `SubDataPropertyOf`. Checked per axiom. (RL
+excludes even that use, via the predefined-property check above.)
+
+## Simple properties — `check_simple_object_properties` (global)
+
+**Rule ([§11.1](https://www.w3.org/TR/owl2-syntax/#Property_Hierarchy_and_Simple_Object_Property_Expressions)):**
+a property defined by a chain or transitivity is *composite*. Composite
+properties — and every property they reach through sub-property, equivalence,
+inverse or symmetry axioms — are *non-simple*, and may not be used in
+cardinality restrictions, self restrictions, or functional, inverse-functional,
+irreflexive, asymmetric or disjoint-property axioms.
+
+Supply the closure including imports. The diagnostic borrows the first axiom
+that uses a non-simple property in such a position and names that position.
+
+## Regular property hierarchy — `check_property_hierarchy_regularity` (global)
+
+**Rule (§11.1):** there must be a strict ordering of properties under which
+every property chain is admissible — informally, chains may not define a
+property in terms of itself in a circular way.
+
+The check derives the order each chain requires, including transitivity and the
+inverse rule. A sub-property is never greater than its super-property, as in the
+regular orders of Horrocks, Kutz and Sattler (KR 2006) and OWLAPI's
+`OWLObjectPropertyManager`. Any cycle of order and dependency edges that
+contains an order edge is rejected, however the two kinds alternate. The
+diagnostic names the chain axiom and the member on an order edge in that cycle.
+
+Both §11.1 checks take a work budget, return an error when it runs out, and
+keep state sized by the number of properties, not the number of axioms.
