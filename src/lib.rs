@@ -128,8 +128,11 @@ pub use literal::{
     check_ontology_annotation_literal_datatypes,
 };
 
-mod rl_properties;
-pub use rl_properties::{RlPredefinedPropertyViolation, check_rl_predefined_properties};
+mod property_usage;
+pub use property_usage::{
+    RlPredefinedPropertyViolation, TopDataPropertyViolation, check_rl_predefined_properties,
+    check_top_data_property_usage,
+};
 
 mod el_chain_ranges;
 pub use el_chain_ranges::{ElChainRangeViolation, ElChainRangeWorkLimit, check_el_chain_ranges};
