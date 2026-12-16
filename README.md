@@ -62,7 +62,7 @@ list to a caller-supplied range. It follows nested intersections and reports
 the first offending range, including an invalid EL enumeration size. Use
 `check_axiom_data_ranges` to find those ranges throughout a complete axiom,
 including ranges inside nested class expressions.
-Literal validation and imports-closure constraints require separate checks.
+Imports-closure constraints require separate checks.
 
 `check_assertion_individuals` identifies the first anonymous individual in a
 direct class, property, or identity assertion operand in EL or QL. It returns
@@ -74,7 +74,8 @@ an axiom, including nested class expressions, data ranges and annotations.
 It interprets the shared model's ordinary language-tagged strings as OWL 2
 `rdf:PlainLiteral`. Use
 `check_ontology_annotation_literal_datatypes` for ontology-level annotations,
-including nested annotations. Lexical validation requires a separate check.
+including nested annotations. Lexical validity is checked by
+`check_axiom_literal_lexical_forms`.
 
 `check_el_axiom_object_properties` checks direct object property operands
 against the EL named-property grammar, including property-chain members and
@@ -213,3 +214,17 @@ order and dependency edges that contains an order edge is rejected, however
 often the two kinds alternate. The diagnostic names the chain axiom and member
 of an order edge in that cycle. Both checks take a work budget, return an error on exhaustion, and
 keep state indexed by the property vocabulary rather than the axiom count.
+
+`check_axiom_literal_lexical_forms` applies the OWL 2 DL requirement of
+[Structural Specification §5.7](https://www.w3.org/TR/owl2-syntax/#Literals)
+that each literal's lexical form belongs to its datatype's lexical space. It
+covers literals in assertions, nested class expressions, data ranges and
+annotations; `check_ontology_annotation_literal_lexical_forms` covers
+ontology annotations. `LexicalSpace` names the datatype-map members checked:
+the XML Schema datatypes of §4 (through `rdf-reasoning`'s XSD mappers),
+`owl:real` (no lexical forms), `owl:rational` (`numerator/denominator`),
+`rdf:PlainLiteral` (`text@tag`, BCP 47 tag or empty) and `rdf:XMLLiteral`.
+Datatypes outside the map, including `rdfs:Literal`, which has no lexical
+space of its own, are left to the §11.2 datatype restriction. A literal that
+exceeds a mapper's representation or size limit yields `UndecidedLiteral`
+instead of a verdict. EL, QL and RL inherit the requirement from OWL 2 DL.
