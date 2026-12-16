@@ -75,6 +75,7 @@ These checks need the whole imports closure and a work budget.
 | --- | --- |
 | `check_datatype_definitions` | You may not redefine a built-in datatype, and each custom datatype has at most one (structurally distinct) definition. Identical repeated rows count once. The budget limits axiom visits. |
 | `check_datatype_definition_order` | Datatype definitions may not depend on themselves, directly or in a cycle — including through nested data ranges or typed literals. Returns an error when the budget runs out. |
+| `check_datatype_admission` | Every datatype that occurs — in a declaration, a data range, a literal or an axiom annotation — is `rdfs:Literal`, a member of the OWL 2 datatype map, or defined by a `DatatypeDefinition` in the closure ([§11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure)). Reports an `UndefinedDatatype`; for example `xsd:date`, which is not in the map, is reported. |
 | `check_defined_datatype_uses` | A defined datatype may be used as a plain named range, but not inside a datatype restriction or as a literal's type. Finds such uses, including inside class expressions, data ranges and axiom annotations; the diagnostic borrows the use, its axiom and the datatype's definition. |
 
 Declaration of datatypes is covered in [Declarations](declarations.md).
