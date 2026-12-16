@@ -190,3 +190,20 @@ to annotation assertion subjects and values and to nested axiom annotations.
 `check_ontology_annotation_anonymous_individuals` covers ontology annotations.
 RL admits anonymous individuals, so neither check reports for RL. Logical
 operands are covered by `check_assertion_individuals` and the class checks.
+
+`check_simple_object_properties` applies the OWL 2 DL simple-property
+restriction of [Structural Specification §11.1](https://www.w3.org/TR/owl2-syntax/#Property_Hierarchy_and_Simple_Object_Property_Expressions)
+to a caller-supplied axiom closure, including imports. Transitive properties
+and chain superproperties, and their inverses, are composite; every property
+they reach through subproperty, equivalence, inverse, or symmetry axioms is
+non-simple. The diagnostic borrows the first cardinality or self restriction,
+or functional, inverse-functional, irreflexive, asymmetric, or disjoint
+property axiom that uses a non-simple property, and names its position.
+
+`check_property_hierarchy_regularity` checks the §11.1 restriction on the
+property hierarchy: a strict order must exist under which every property
+chain axiom is admissible. It derives the order each chain requires,
+including transitivity and the inverse rule, and reports the chain axiom and
+member when that order loops back on itself or contradicts the dependency
+relation. Both checks take a work budget, return an error on exhaustion, and
+keep state indexed by the property vocabulary rather than the axiom count.
