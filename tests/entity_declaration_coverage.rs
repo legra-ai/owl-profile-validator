@@ -97,7 +97,9 @@ fn visits_ordered_chain_members_and_multi_property_data_restrictions() {
                 iri("http://www.w3.org/2002/07/owl#topDataProperty"),
                 iri("urn:column"),
             ],
-            owl_structural_model::DataRange::Datatype(iri("urn:custom-datatype")),
+            owl_structural_model::DataRange::Datatype(iri(
+                "http://www.w3.org/2001/XMLSchema#string",
+            )),
         )
         .unwrap(),
     );
@@ -125,5 +127,5 @@ fn visits_ordered_chain_members_and_multi_property_data_restrictions() {
         declaration(EntityKind::ObjectProperty, "urn:member"),
         declaration(EntityKind::DataProperty, "urn:column"),
     ];
-    assert_eq!(check_entity_declarations(&complete, 15).unwrap(), None);
+    assert_eq!(check_entity_declarations(&complete, 16).unwrap(), None);
 }

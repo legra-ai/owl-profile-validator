@@ -143,10 +143,15 @@ outside this axiom-closure check. See
 [OWL 2 Structural Specification §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL).
 
 `check_entity_declarations` applies one declaration index and one use scan
-to classes, object properties, data properties, and annotation properties.
+to classes, datatypes, object properties, data properties, and annotation properties.
 It checks direct axiom operands, property chains and keys, nested class
-restrictions, and axiom annotations. It reports the first missing declaration
+restrictions, data ranges, literals, datatype definition heads, and axiom
+annotations. It reports the first missing declaration
 from the complete caller-supplied closure and counts nested work against
 the same budget. Built-in declarations are implicit. The annotation-only
-entry point keeps its existing scope and budget. Datatype declaration usage
-and ontology-level annotations remain separate.
+entry point keeps its existing scope and budget. With custom literal types,
+use `check_entity_declarations_with_literal_datatype` and supply their OWL
+datatype accessor. For the shared literal model, ordinary language tags map
+to OWL 2 `rdf:PlainLiteral` and directional tags retain their own datatype.
+Datatype admission, lexical validity, definition checks, and ontology-level
+annotations remain separate.

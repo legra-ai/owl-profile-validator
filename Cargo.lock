@@ -153,6 +153,7 @@ version = "0.0.0"
 dependencies = [
  "iri-rfc3987",
  "owl-structural-model",
+ "rdf-structural-model",
 ]
 
 [[package]]

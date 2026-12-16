@@ -168,4 +168,5 @@ pub use annotation_declarations::{
     AnnotationDeclarationWorkLimit, EntityDeclarationWorkLimit,
     MissingAnnotationPropertyDeclaration, MissingEntityDeclaration,
     check_annotation_property_declarations, check_entity_declarations,
+    check_entity_declarations_with_literal_datatype,
 };
