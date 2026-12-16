@@ -4,6 +4,7 @@ use owl_profile_validator::{
 };
 use owl_structural_model::{
     Axiom, ObjectPropertyChain, ObjectPropertyExpression, OperandSet, SubObjectPropertyExpression,
+    UnorderedPair,
 };
 
 const TOP: &str = "http://www.w3.org/2002/07/owl#topObjectProperty";
@@ -122,4 +123,50 @@ fn reports_work_exhaustion() {
         check_property_hierarchy_regularity(&axioms, 3),
         Err(PropertyHierarchyWorkLimit { limit: 3 })
     );
+}
+
+/// `X A ⊑ B`, `B ⊑ C`, `C Y ⊑ D`, `D ⊑ A` entails `X A Y ⊑ A`, a
+/// context-free hierarchy. Sub-property implies `≤`, so the cycle
+/// `A < B ≤ C < D ≤ A` has no strict order (Horrocks, Kutz and Sattler, KR
+/// 2006, Definition 1; OWLAPI `OWLObjectPropertyManager` orders chain
+/// members and sub-properties in one closure).
+#[test]
+fn rejects_a_cycle_alternating_twice_between_order_and_subproperty_edges() {
+    let axioms = [
+        chain(vec![role("urn:x"), role("urn:a")], role("urn:b")),
+        sub("urn:b", "urn:c"),
+        chain(vec![role("urn:c"), role("urn:y")], role("urn:d")),
+        sub("urn:d", "urn:a"),
+    ];
+    let (index, condition) = check(&axioms).unwrap();
+    assert!(index == 0 || index == 2);
+    assert_eq!(condition, RegularityCondition::OrderCycle);
+}
+
+#[test]
+fn rejects_an_alternating_cycle_closed_through_inverses() {
+    let axioms = [
+        chain(vec![role("urn:x"), role("urn:a")], role("urn:b")),
+        Axiom::InverseObjectProperties {
+            properties: UnorderedPair::new(role("urn:b"), role("urn:c")),
+            annotations: Default::default(),
+        },
+        chain(vec![inverse("urn:c"), role("urn:y")], role("urn:d")),
+        sub("urn:d", "urn:a"),
+    ];
+    assert_eq!(
+        check(&axioms).map(|(_, c)| c),
+        Some(RegularityCondition::OrderCycle)
+    );
+}
+
+#[test]
+fn accepts_a_subproperty_cycle_without_a_strict_edge_beside_a_chain() {
+    let axioms = [
+        sub("urn:a", "urn:b"),
+        sub("urn:b", "urn:a"),
+        chain(vec![role("urn:a"), role("urn:x")], role("urn:c")),
+        sub("urn:c", "urn:d"),
+    ];
+    assert_eq!(check(&axioms), None);
 }

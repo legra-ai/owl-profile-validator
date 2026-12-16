@@ -13,9 +13,9 @@ pub enum RegularityCondition {
     /// A chain of three or more members starts and ends with its
     /// superproperty, which no case of §11.1 admits.
     SuperPropertyAtBothEnds,
-    /// The member must precede the superproperty, but the required order,
-    /// closed under transitivity and inverses, either loops back to the
-    /// member or orders it after a property that reaches it through `→*`.
+    /// The member must precede the superproperty, but a cycle of required
+    /// order edges and dependency edges, where `A → B` implies `A ≤ B`,
+    /// leads from the superproperty back to the member.
     OrderCycle,
 }
 
@@ -36,11 +36,15 @@ pub struct IrregularPropertyChain<'a, L = OwlLiteral, B = BlankNodeId> {
 /// `owl:topObjectProperty` or the chain is `P P`, which also covers
 /// transitivity; the members after `P1 = P`, the members before `Pn = P`, or
 /// otherwise all members. `P1 < P` also requires `INV(P1) < P`. The smallest
-/// such order is valid when it is irreflexive and no `P1 < P2` holds while
-/// `P2 →* P1` holds, so a violation is a path of one or more required order
-/// edges from a property back to itself, optionally closed by dependency
-/// edges. The diagnostic borrows the chain axiom and the member that starts
-/// the offending path.
+/// such order must be irreflexive and must not order `P1 < P2` while
+/// `P2 →* P1` holds. Read as the regular order of Horrocks, Kutz and Sattler
+/// (KR 2006), where a sub-property is no greater than its superproperty, a
+/// violation is any cycle of order and dependency edges that contains an
+/// order edge, however the two kinds alternate. Without this reading
+/// `X A ⊑ B`, `B ⊑ C`, `C Y ⊑ D`, `D ⊑ A` would yield the context-free
+/// `X A Y ⊑ A`. OWLAPI's `OWLObjectPropertyManager` likewise closes chain
+/// members and sub-properties into one ordering. The diagnostic borrows the
+/// chain axiom and member of the first order edge inside such a cycle.
 ///
 /// One work unit covers an axiom visit, a chain member, or a graph edge
 /// traversal. Exhaustion returns an error. Auxiliary state is indexed by the
@@ -149,49 +153,40 @@ impl<'a, L, B> OrderGraph<'a, L, B> {
         }
     }
 
-    /// Search, from each property with required successors, for a path of
-    /// order edges optionally followed by dependency edges back to it.
+    /// Order edges `u < v` and dependency edges `u → v`, which imply
+    /// `u ≤ v`, of one node, in that order.
+    fn edge_target(&self, node: PropertyNode, cursor: usize) -> Option<PropertyNode> {
+        let required = self
+            .required
+            .get(node.index())
+            .map_or(&[][..], Vec::as_slice);
+        match required.get(cursor) {
+            Some(edge) => Some(edge.target),
+            None => self
+                .hierarchy
+                .successors(node)
+                .get(cursor - required.len())
+                .copied(),
+        }
+    }
+
+    /// Partition the property nodes into strongly connected components of
+    /// the order and dependency edges, then report the first order edge
+    /// whose endpoints share a component: such a cycle forces `u < u`.
     fn find_cycle(
         &self,
         budget: &mut WorkBudget,
     ) -> Result<Option<IrregularPropertyChain<'a, L, B>>, PropertyHierarchyWorkLimit> {
-        // bounded: one search stamp per property node and phase.
-        let mut visited = vec![usize::MAX; self.hierarchy.vocabulary.node_count() * 2];
-        for (start, edges) in self.required.iter().enumerate() {
-            budget.step()?;
-            // bounded: at most one pending entry per edge traversal of a
-            // single search, which visits each node and phase once.
-            let mut pending: Vec<_> = edges
-                .iter()
-                .map(|edge| (edge.target, Phase::Order, edge))
-                .collect();
-            while let Some((node, phase, origin)) = pending.pop() {
+        let components = Components::of(self, budget)?;
+        for (source, edges) in self.required.iter().enumerate() {
+            for edge in edges {
                 budget.step()?;
-                if node.index() == start {
+                if components.same(source, edge.target.index()) {
                     return Ok(Some(IrregularPropertyChain {
-                        axiom: origin.axiom,
-                        member: origin.member,
+                        axiom: edge.axiom,
+                        member: edge.member,
                         condition: RegularityCondition::OrderCycle,
                     }));
-                }
-                let stamp = &mut visited[phase.slot(node)];
-                if *stamp == start {
-                    continue;
-                }
-                *stamp = start;
-                match phase {
-                    Phase::Order => {
-                        pending.push((node, Phase::Dependency, origin));
-                        let next = self
-                            .required
-                            .get(node.index())
-                            .map_or(&[][..], Vec::as_slice);
-                        pending.extend(next.iter().map(|edge| (edge.target, Phase::Order, origin)));
-                    }
-                    Phase::Dependency => {
-                        let next = self.hierarchy.successors(node).iter();
-                        pending.extend(next.map(|&next| (next, Phase::Dependency, origin)));
-                    }
                 }
             }
         }
@@ -199,16 +194,79 @@ impl<'a, L, B> OrderGraph<'a, L, B> {
     }
 }
 
-/// Whether a search path is still following required order edges or has
-/// switched to the closing dependency path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    Order,
-    Dependency,
+/// Strongly connected components of the combined order and dependency
+/// graph, computed with an iterative Tarjan search.
+struct Components {
+    // bounded: one component number per property node.
+    component: Vec<usize>,
 }
 
-impl Phase {
-    fn slot(self, node: PropertyNode) -> usize {
-        node.index() * 2 + usize::from(self == Phase::Dependency)
+impl Components {
+    const UNVISITED: usize = usize::MAX;
+
+    fn of<L, B>(
+        graph: &OrderGraph<'_, L, B>,
+        budget: &mut WorkBudget,
+    ) -> Result<Self, PropertyHierarchyWorkLimit> {
+        let count = graph.hierarchy.vocabulary.node_count();
+        // bounded: Tarjan state is a fixed number of slots per property node.
+        let mut index = vec![Self::UNVISITED; count];
+        let mut low = vec![0; count];
+        let mut on_stack = vec![false; count];
+        let mut component = vec![Self::UNVISITED; count];
+        let mut stack = Vec::new();
+        let mut frames: Vec<(PropertyNode, usize)> = Vec::new();
+        let mut next_index = 0;
+        let mut next_component = 0;
+        for root in 0..count {
+            if index[root] != Self::UNVISITED {
+                continue;
+            }
+            frames.push((PropertyNode::from_index(root), 0));
+            index[root] = next_index;
+            low[root] = next_index;
+            next_index += 1;
+            stack.push(root);
+            on_stack[root] = true;
+            while let Some(frame) = frames.last_mut() {
+                let (node, cursor) = *frame;
+                frame.1 += 1;
+                budget.step()?;
+                if let Some(next) = graph.edge_target(node, cursor) {
+                    let next = next.index();
+                    if index[next] == Self::UNVISITED {
+                        index[next] = next_index;
+                        low[next] = next_index;
+                        next_index += 1;
+                        stack.push(next);
+                        on_stack[next] = true;
+                        frames.push((PropertyNode::from_index(next), 0));
+                    } else if on_stack[next] {
+                        low[node.index()] = low[node.index()].min(index[next]);
+                    }
+                    continue;
+                }
+                frames.pop();
+                let node = node.index();
+                if let Some(&(parent, _)) = frames.last() {
+                    low[parent.index()] = low[parent.index()].min(low[node]);
+                }
+                if low[node] == index[node] {
+                    while let Some(member) = stack.pop() {
+                        on_stack[member] = false;
+                        component[member] = next_component;
+                        if member == node {
+                            break;
+                        }
+                    }
+                    next_component += 1;
+                }
+            }
+        }
+        Ok(Self { component })
+    }
+
+    fn same(&self, first: usize, second: usize) -> bool {
+        self.component[first] == self.component[second]
     }
 }

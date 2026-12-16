@@ -203,7 +203,10 @@ property axiom that uses a non-simple property, and names its position.
 `check_property_hierarchy_regularity` checks the §11.1 restriction on the
 property hierarchy: a strict order must exist under which every property
 chain axiom is admissible. It derives the order each chain requires,
-including transitivity and the inverse rule, and reports the chain axiom and
-member when that order loops back on itself or contradicts the dependency
-relation. Both checks take a work budget, return an error on exhaustion, and
+including transitivity and the inverse rule. A sub-property is never greater
+than its superproperty, as in the regular orders of Horrocks, Kutz and
+Sattler (KR 2006) and OWLAPI's `OWLObjectPropertyManager`, so any cycle of
+order and dependency edges that contains an order edge is rejected, however
+often the two kinds alternate. The diagnostic names the chain axiom and member
+of an order edge in that cycle. Both checks take a work budget, return an error on exhaustion, and
 keep state indexed by the property vocabulary rather than the axiom count.
