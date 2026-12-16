@@ -57,6 +57,14 @@ Detects them in declarations, direct axiom operands and nested class
 restrictions. The diagnostic names the property IRI, its entity kind and the
 axiom.
 
+## Built-in classes and properties per profile
+
+EL and QL allow every built-in class and property. RL excludes the four top and
+bottom properties (below) and limits where `owl:Thing` may appear through its
+class grammar (`check_rl_class_positions`). OWL 2 DL itself restricts only
+`owl:topDataProperty`; the top and bottom object properties are handled by the
+simple-property check.
+
 ## `owl:topDataProperty` — `check_top_data_property_usage`
 
 **Rule (OWL 2 DL):** the "everything-to-every-value" data property may only
@@ -68,7 +76,10 @@ excludes even that use, via the predefined-property check above.)
 **Rule ([§11.1](https://www.w3.org/TR/owl2-syntax/#Property_Hierarchy_and_Simple_Object_Property_Expressions)):**
 a property defined by a chain or transitivity is *composite*. Composite
 properties — and every property they reach through sub-property, equivalence,
-inverse or symmetry axioms — are *non-simple*, and may not be used in
+inverse or symmetry axioms — are *non-simple*. `owl:topObjectProperty` and
+`owl:bottomObjectProperty` count as composite in either direction, so they, and
+every property they reach, are non-simple too. Non-simple properties may not be
+used in
 cardinality restrictions, self restrictions, or functional, inverse-functional,
 irreflexive, asymmetric or disjoint-property axioms.
 
