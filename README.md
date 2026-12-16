@@ -158,7 +158,10 @@ annotations remain separate.
 
 `check_anonymous_individual_forest` checks the anonymous-individual forest
 clause of [OWL 2 Structural Specification §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure).
-Supply the full imports closure with anonymous identities standardized apart.
+Supply the imports closure as one `OntologyDocument` per ontology. Node IDs
+are scoped per document as §5.6.2 requires: a `ScopedAnonymous` pairs the
+`DocumentId` with the node ID, so equal IDs from two documents are distinct
+individuals, and every anonymous-individual diagnostic names its document.
 Positive object property assertions between anonymous individuals create
 undirected edges. The check reports the first self-loop or cycle and meters
 axiom visits and component lookups. The separate limits on assertions per

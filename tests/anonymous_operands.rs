@@ -1,6 +1,7 @@
 use iri_rfc3987::Iri;
 use owl_profile_validator::{
-    AnonymousOperandPosition, AnonymousOperandWorkLimit, check_dl_anonymous_operands,
+    AnonymousOperandPosition, AnonymousOperandWorkLimit, OntologyDocument,
+    check_dl_anonymous_operands,
 };
 use owl_structural_model::{
     Annotation, AnnotationValue, Axiom, AxiomAnnotations, ClassExpression, Individual,
@@ -44,9 +45,11 @@ fn checks_four_axiom_forms_and_preserves_other_assertions() {
         },
     ] {
         let rows = [axiom];
-        let violation = check_dl_anonymous_operands(&rows, 3).unwrap().unwrap();
+        let violation = check_dl_anonymous_operands(&[OntologyDocument::new(&rows)], 3)
+            .unwrap()
+            .unwrap();
         assert!(std::ptr::eq(violation.axiom, &rows[0]));
-        assert_eq!(violation.individual, &7);
+        assert_eq!(violation.individual.node, &7);
         assert!(
             matches!(violation.position, AnonymousOperandPosition::Assertion(operand) if operand == &anonymous)
         );
@@ -61,7 +64,10 @@ fn checks_four_axiom_forms_and_preserves_other_assertions() {
             annotations: Default::default(),
         },
     ];
-    assert_eq!(check_dl_anonymous_operands(&allowed, 4).unwrap(), None);
+    assert_eq!(
+        check_dl_anonymous_operands(&[OntologyDocument::new(&allowed)], 4).unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -72,11 +78,13 @@ fn examines_one_of_and_has_value_in_nested_class_positions_with_exact_budget() {
         TestClass::object_some_values_from(role(), one_of),
     )];
     assert_eq!(
-        check_dl_anonymous_operands(&rows, 5),
+        check_dl_anonymous_operands(&[OntologyDocument::new(&rows)], 5),
         Err(AnonymousOperandWorkLimit { limit: 5 })
     );
-    let failure = check_dl_anonymous_operands(&rows, 6).unwrap().unwrap();
-    assert_eq!(failure.individual, &17);
+    let failure = check_dl_anonymous_operands(&[OntologyDocument::new(&rows)], 6)
+        .unwrap()
+        .unwrap();
+    assert_eq!(failure.individual.node, &17);
     let TestAxiom::SubClassOf {
         super_class: TestClass::ObjectSomeValuesFrom { filler, .. },
         ..
@@ -94,8 +102,10 @@ fn examines_one_of_and_has_value_in_nested_class_positions_with_exact_budget() {
         TestClass::object_has_value(role(), Individual::Anonymous(18)),
         named(),
     )];
-    let failure = check_dl_anonymous_operands(&rows, 3).unwrap().unwrap();
-    assert_eq!(failure.individual, &18);
+    let failure = check_dl_anonymous_operands(&[OntologyDocument::new(&rows)], 3)
+        .unwrap()
+        .unwrap();
+    assert_eq!(failure.individual.node, &18);
 }
 
 #[test]
@@ -109,13 +119,13 @@ fn reports_anonymous_values_inside_annotations_of_forbidden_axiom_forms() {
             .with_annotations(annotations.clone()),
     ];
     assert_eq!(
-        check_dl_anonymous_operands(&prohibited, 4),
+        check_dl_anonymous_operands(&[OntologyDocument::new(&prohibited)], 4),
         Err(AnonymousOperandWorkLimit { limit: 4 })
     );
-    let failure = check_dl_anonymous_operands(&prohibited, 5)
+    let failure = check_dl_anonymous_operands(&[OntologyDocument::new(&prohibited)], 5)
         .unwrap()
         .unwrap();
-    assert_eq!(failure.individual, &31);
+    assert_eq!(failure.individual.node, &31);
     assert!(matches!(
         failure.position,
         AnonymousOperandPosition::AxiomAnnotation(annotation)
@@ -125,5 +135,8 @@ fn reports_anonymous_values_inside_annotations_of_forbidden_axiom_forms() {
         TestAxiom::object_property_assertion(role(), named(), named())
             .with_annotations(annotations),
     ];
-    assert_eq!(check_dl_anonymous_operands(&allowed, 1).unwrap(), None);
+    assert_eq!(
+        check_dl_anonymous_operands(&[OntologyDocument::new(&allowed)], 1).unwrap(),
+        None
+    );
 }

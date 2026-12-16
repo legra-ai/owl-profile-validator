@@ -11,6 +11,7 @@ use crate::annotation_identity::equal_annotation_sets;
 use crate::anonymous_forest::{
     AnonymousForestCondition, AnonymousForestViolation, Forest, Work, ordered_pair,
 };
+use crate::ontology_document::{DocumentId, OntologyDocument, ScopedAnonymous};
 
 /// A failing OWL 2 DL §11.2 anonymous-individual graph condition.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +30,7 @@ pub enum AnonymousGraphViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// The first two distinct named attachments for one anonymous individual.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedAttachmentWitness<'a, L = OwlLiteral, B = BlankNodeId> {
-    pub individual: &'a B,
+    pub individual: ScopedAnonymous<'a, B>,
     pub first: &'a Axiom<L, B>,
     pub second: &'a Axiom<L, B>,
 }
@@ -54,7 +55,9 @@ impl std::error::Error for AnonymousGraphWorkLimit {}
 
 /// Check the forest, parallel assertion and named attachment clauses of OWL
 /// 2 Structural Specification §11.2 in one scan of the complete axiom closure.
-/// Supply blank identities standardized apart across ontologies. The axiom
+/// Supply one [`OntologyDocument`] per ontology; node IDs are scoped per
+/// document (§5.6.2), so equal IDs in two documents never share a vertex,
+/// edge or attachment. The axiom
 /// closure is a structural set, so repeating the same assertion does not add
 /// an edge or attachment. Distinct annotation sets distinguish assertions.
 /// Individual and literal identity follow the supplied model's equality.
@@ -64,15 +67,15 @@ impl std::error::Error for AnonymousGraphWorkLimit {}
 /// attachment counts saturate at two per anonymous vertex. Isolated vertices
 /// without attachments satisfy the named attachment rule. The separate
 /// anonymous-operand prohibitions do not belong to this graph check.
-pub fn check_anonymous_individual_graph<L: Eq + Hash, B: Eq + Hash>(
-    axioms: &[Axiom<L, B>],
+pub fn check_anonymous_individual_graph<'a, L: Eq + Hash, B: Eq + Hash>(
+    documents: &[OntologyDocument<'a, L, B>],
     max_visits: usize,
-) -> Result<Option<AnonymousGraphViolation<'_, L, B>>, AnonymousGraphWorkLimit> {
+) -> Result<Option<AnonymousGraphViolation<'a, L, B>>, AnonymousGraphWorkLimit> {
     let mut work = Work::new(max_visits, AnonymousGraphWorkLimit { limit: max_visits });
     let mut forest = Forest::new();
     let mut edges = HashMap::<_, Assertion<'_, L, B>>::new();
     let mut attachments = HashMap::<_, Attachments<'_, L, B>>::new();
-    for axiom in axioms {
+    for (document, axiom) in OntologyDocument::scoped(documents) {
         work.visit()?;
         let Axiom::ObjectPropertyAssertion {
             property,
@@ -94,12 +97,13 @@ pub fn check_anonymous_individual_graph<L: Eq + Hash, B: Eq + Hash>(
             (Individual::Anonymous(left), Individual::Anonymous(right)) => {
                 if left == right {
                     return Ok(Some(forest_violation(
+                        document,
                         axiom,
                         AnonymousForestCondition::SelfLoop,
                     )));
                 }
-                let left = forest.vertex(left);
-                let right = forest.vertex(right);
+                let left = forest.vertex(ScopedAnonymous::new(document, left));
+                let right = forest.vertex(ScopedAnonymous::new(document, right));
                 match edges.entry(ordered_pair(left, right)) {
                     Entry::Occupied(edge) => {
                         let first = edge.get();
@@ -113,6 +117,7 @@ pub fn check_anonymous_individual_graph<L: Eq + Hash, B: Eq + Hash>(
                     Entry::Vacant(edge) => {
                         if !forest.link(left, right, &mut work)? {
                             return Ok(Some(forest_violation(
+                                document,
                                 axiom,
                                 AnonymousForestCondition::Cycle,
                             )));
@@ -123,7 +128,7 @@ pub fn check_anonymous_individual_graph<L: Eq + Hash, B: Eq + Hash>(
             }
             (Individual::Anonymous(individual), Individual::Named(_))
             | (Individual::Named(_), Individual::Anonymous(individual)) => {
-                match attachments.entry(forest.vertex(individual)) {
+                match attachments.entry(forest.vertex(ScopedAnonymous::new(document, individual))) {
                     Entry::Vacant(slot) => {
                         slot.insert(Attachments {
                             first: assertion,
@@ -169,10 +174,15 @@ pub fn check_anonymous_individual_graph<L: Eq + Hash, B: Eq + Hash>(
 }
 
 fn forest_violation<L, B>(
+    document: DocumentId,
     axiom: &Axiom<L, B>,
     condition: AnonymousForestCondition,
 ) -> AnonymousGraphViolation<'_, L, B> {
-    AnonymousGraphViolation::Forest(AnonymousForestViolation { axiom, condition })
+    AnonymousGraphViolation::Forest(AnonymousForestViolation {
+        document,
+        axiom,
+        condition,
+    })
 }
 
 struct Attachments<'a, L, B> {
