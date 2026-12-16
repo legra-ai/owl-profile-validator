@@ -38,11 +38,11 @@ test file in `tests/` that pins it.
 
 | Specification | Check | Tests |
 | --- | --- | --- |
-| [Syntax §§2.4, 3.1, 5.1–5.6](https://www.w3.org/TR/owl2-syntax/#IRIs) reserved vocabulary | `check_reserved_declarations`, `check_reserved_entity`, `check_reserved_ontology_iri` | `reserved_vocabulary.rs` |
+| [Syntax §§2.4, 3.1, 5.1–5.6](https://www.w3.org/TR/owl2-syntax/#IRIs) reserved vocabulary | `ReservedDeclarations`, `check_reserved_entity`, `check_reserved_ontology_iri` | `reserved_vocabulary.rs` |
 | [Syntax §5.6.2](https://www.w3.org/TR/owl2-syntax/#Anonymous_Individuals) node IDs local to a document | `OntologyDocument` / `ScopedAnonymous` in the anonymous-individual checks | `anonymous_document_scope.rs` |
 | [Syntax §5.7](https://www.w3.org/TR/owl2-syntax/#Literals) lexical form in the lexical space | `check_axiom_literal_lexical_forms`, `check_ontology_annotation_literal_lexical_forms` | `literal_lexical_forms.rs` |
-| [Syntax §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL) declaration disjointness | `check_declaration_disjointness` | `declaration_disjointness.rs` |
-| [Syntax §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL) declaration coverage | `check_entity_declarations`, `check_entity_declarations_with_literal_datatype`, `check_annotation_property_declarations` | `entity_declaration_coverage.rs`, `datatype_declaration_coverage.rs`, `annotation_declaration_coverage.rs` |
+| [Syntax §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL) declaration disjointness | `DeclarationDisjointness` | `declaration_disjointness.rs` |
+| [Syntax §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL) declaration coverage | `EntityDeclarationCoverage`, `EntityDeclarationCoverage::with_literal_datatype`, `AnnotationPropertyDeclarationCoverage` | `entity_declaration_coverage.rs`, `datatype_declaration_coverage.rs`, `annotation_declaration_coverage.rs` |
 | [Syntax §9.4](https://www.w3.org/TR/owl2-syntax/#Datatype_Definitions) defined datatypes: no facets, no literals | `check_defined_datatype_uses` | `defined_datatype_uses.rs` |
 | [Syntax §9.5](https://www.w3.org/TR/owl2-syntax/#Keys) a key names at least one property | enforced by `owl_structural_model::KeyProperties` | `has_key.rs` |
 | [Syntax §11.1](https://www.w3.org/TR/owl2-syntax/#Property_Hierarchy_and_Simple_Object_Property_Expressions) simple properties (top/bottom composite) | `check_simple_object_properties` | `simple_properties.rs` |
