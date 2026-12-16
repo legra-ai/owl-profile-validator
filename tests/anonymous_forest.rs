@@ -1,6 +1,7 @@
 use iri_rfc3987::Iri;
 use owl_profile_validator::{
-    AnonymousForestCondition, AnonymousForestWorkLimit, check_anonymous_individual_forest,
+    AnonymousForestCondition, AnonymousForestWorkLimit, OntologyDocument,
+    check_anonymous_individual_forest,
 };
 use owl_structural_model::{Axiom, BlankNodeId, Individual, ObjectPropertyExpression};
 
@@ -23,13 +24,13 @@ fn edge(left: u32, right: u32) -> Axiom<(), u32> {
 #[test]
 fn reports_first_assertion_closing_undirected_cycle() {
     let axioms = [edge(1, 0), edge(1, 2), edge(3, 4), edge(0, 2), edge(3, 3)];
-    let violation = check_anonymous_individual_forest(&axioms, 32)
+    let violation = check_anonymous_individual_forest(&[OntologyDocument::new(&axioms)], 32)
         .unwrap()
         .unwrap();
     assert_eq!(violation.condition, AnonymousForestCondition::Cycle);
     assert!(std::ptr::eq(violation.axiom, &axioms[3]));
     let self_loop = [edge(1, 1)];
-    let violation = check_anonymous_individual_forest(&self_loop, 1)
+    let violation = check_anonymous_individual_forest(&[OntologyDocument::new(&self_loop)], 1)
         .unwrap()
         .unwrap();
     assert_eq!(violation.condition, AnonymousForestCondition::SelfLoop);
@@ -55,15 +56,15 @@ fn repeated_pairs_and_non_edges_do_not_manufacture_cycles() {
         ),
     ];
     assert_eq!(
-        check_anonymous_individual_forest(&axioms, 20).unwrap(),
+        check_anonymous_individual_forest(&[OntologyDocument::new(&axioms)], 20).unwrap(),
         None
     );
     assert_eq!(
-        check_anonymous_individual_forest(&axioms[..1], 2),
+        check_anonymous_individual_forest(&[OntologyDocument::new(&axioms[..1])], 2),
         Err(AnonymousForestWorkLimit { limit: 2 }),
     );
     assert_eq!(
-        check_anonymous_individual_forest(&axioms[..1], 3).unwrap(),
+        check_anonymous_individual_forest(&[OntologyDocument::new(&axioms[..1])], 3).unwrap(),
         None
     );
 }
@@ -80,7 +81,7 @@ fn keeps_anonymous_ids_from_different_ontologies_apart() {
         blank("urn:scope:three"),
     );
     assert_eq!(
-        check_anonymous_individual_forest(&[left, right], 20).unwrap(),
+        check_anonymous_individual_forest(&[OntologyDocument::new(&[left, right])], 20).unwrap(),
         None
     );
 }
@@ -114,7 +115,7 @@ fn matches_an_independent_reachability_oracle_for_all_four_node_graphs() {
             adjacency[right][left] = true;
             axioms.push(edge(left as u32, right as u32));
         }
-        let actual = check_anonymous_individual_forest(&axioms, 48)
+        let actual = check_anonymous_individual_forest(&[OntologyDocument::new(&axioms)], 48)
             .unwrap()
             .map(|violation| {
                 assert_eq!(violation.condition, AnonymousForestCondition::Cycle);

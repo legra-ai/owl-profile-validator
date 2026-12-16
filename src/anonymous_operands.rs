@@ -7,6 +7,7 @@ use owl_structural_model::{
 use crate::data_range::check_axiom_operands;
 use crate::individuals::check_direct_assertion_individuals;
 use crate::literal::find_annotation;
+use crate::ontology_document::{OntologyDocument, ScopedAnonymous};
 
 /// The precise source position of a forbidden anonymous individual.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,7 +24,7 @@ pub enum AnonymousOperandPosition<'a, L = OwlLiteral, B = BlankNodeId> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnonymousOperandViolation<'a, L = OwlLiteral, B = BlankNodeId> {
     pub axiom: &'a Axiom<L, B>,
-    pub individual: &'a B,
+    pub individual: ScopedAnonymous<'a, B>,
     pub position: AnonymousOperandPosition<'a, L, B>,
 }
 
@@ -49,11 +50,12 @@ impl std::error::Error for AnonymousOperandWorkLimit {}
 /// individuals in SameIndividual, DifferentIndividuals, negative property
 /// assertions, ObjectOneOf and ObjectHasValue. The axiom-wide prohibition
 /// includes nested annotations on the four listed axiom forms.
-/// Supply the complete axiom closure. The budget charges each input axiom,
+/// Supply one [`OntologyDocument`] per ontology of the closure; the reported
+/// individual is scoped to its document (§5.6.2). The budget charges each input axiom,
 /// visited class expression, inspected individual operand and inspected
 /// annotation. The anonymous-individual graph has a separate check.
 pub fn check_dl_anonymous_operands<'a, L, B>(
-    axioms: &'a [Axiom<L, B>],
+    documents: &[OntologyDocument<'a, L, B>],
     max_visits: usize,
 ) -> Result<Option<AnonymousOperandViolation<'a, L, B>>, AnonymousOperandWorkLimit> {
     let limit = AnonymousOperandWorkLimit { limit: max_visits };
@@ -64,7 +66,7 @@ pub fn check_dl_anonymous_operands<'a, L, B>(
         Ok(())
     };
 
-    for axiom in axioms {
+    for (document, axiom) in OntologyDocument::scoped(documents) {
         visit()?;
         let check = |operand: &'a Individual<B>, position| {
             if let Err(error) = visit() {
@@ -73,7 +75,7 @@ pub fn check_dl_anonymous_operands<'a, L, B>(
             match operand {
                 Individual::Anonymous(individual) => Some(Ok(AnonymousOperandViolation {
                     axiom,
-                    individual,
+                    individual: ScopedAnonymous::new(document, individual),
                     position,
                 })),
                 Individual::Named(_) => None,
@@ -100,7 +102,7 @@ pub fn check_dl_anonymous_operands<'a, L, B>(
                     };
                     Some(Ok(AnonymousOperandViolation {
                         axiom,
-                        individual,
+                        individual: ScopedAnonymous::new(document, individual),
                         position: AnonymousOperandPosition::AxiomAnnotation(annotation),
                     }))
                 })

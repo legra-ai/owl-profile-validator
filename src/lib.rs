@@ -171,6 +171,9 @@ pub use annotation_declarations::{
     check_entity_declarations_with_literal_datatype,
 };
 
+mod ontology_document;
+pub use ontology_document::{DocumentId, OntologyDocument, ScopedAnonymous};
+
 mod anonymous_forest;
 pub use anonymous_forest::{
     AnonymousForestCondition, AnonymousForestViolation, AnonymousForestWorkLimit,

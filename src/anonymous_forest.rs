@@ -5,6 +5,8 @@ use std::{
 
 use owl_structural_model::{Axiom, BlankNodeId, Individual, OwlLiteral};
 
+use crate::ontology_document::{DocumentId, OntologyDocument, ScopedAnonymous};
+
 /// Why the undirected anonymous-individual graph is not a forest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnonymousForestCondition {
@@ -15,6 +17,7 @@ pub enum AnonymousForestCondition {
 /// The first positive object property assertion that closes a cycle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnonymousForestViolation<'a, L = OwlLiteral, B = BlankNodeId> {
+    pub document: DocumentId,
     pub axiom: &'a Axiom<L, B>,
     pub condition: AnonymousForestCondition,
 }
@@ -39,7 +42,9 @@ impl std::error::Error for AnonymousForestWorkLimit {}
 
 /// Check the anonymous-individual forest clause of OWL 2 Structural
 /// Specification §11.2 on a complete axiom closure, including imports.
-/// Supply anonymous identities standardized apart across ontologies. Only
+/// Supply one [`OntologyDocument`] per ontology in the closure. Node IDs are
+/// scoped per document (§5.6.2), so equal IDs in two documents are distinct
+/// vertices. Only
 /// positive object property assertions between two anonymous individuals
 /// contribute edges. Each unordered pair is one edge, independently of
 /// property identity, direction, and repetitions of input axioms.
@@ -47,14 +52,14 @@ impl std::error::Error for AnonymousForestWorkLimit {}
 /// retains borrowed vertices, visited pairs, and component state proportional to
 /// the visited source. Parallel assertion counts and the constraint on
 /// connections to named individuals require separate checks.
-pub fn check_anonymous_individual_forest<L, B: Eq + Hash>(
-    axioms: &[Axiom<L, B>],
+pub fn check_anonymous_individual_forest<'a, L, B: Eq + Hash>(
+    documents: &[OntologyDocument<'a, L, B>],
     max_visits: usize,
-) -> Result<Option<AnonymousForestViolation<'_, L, B>>, AnonymousForestWorkLimit> {
+) -> Result<Option<AnonymousForestViolation<'a, L, B>>, AnonymousForestWorkLimit> {
     let mut work = Work::new(max_visits, AnonymousForestWorkLimit { limit: max_visits });
     let mut forest = Forest::new();
     let mut pairs = HashSet::new();
-    for axiom in axioms {
+    for (document, axiom) in OntologyDocument::scoped(documents) {
         work.visit()?;
         let Axiom::ObjectPropertyAssertion {
             source: Individual::Anonymous(source),
@@ -66,14 +71,16 @@ pub fn check_anonymous_individual_forest<L, B: Eq + Hash>(
         };
         if source == target {
             return Ok(Some(AnonymousForestViolation {
+                document,
                 axiom,
                 condition: AnonymousForestCondition::SelfLoop,
             }));
         }
-        let first = forest.vertex(source);
-        let second = forest.vertex(target);
+        let first = forest.vertex(ScopedAnonymous::new(document, source));
+        let second = forest.vertex(ScopedAnonymous::new(document, target));
         if pairs.insert(ordered_pair(first, second)) && !forest.link(first, second, &mut work)? {
             return Ok(Some(AnonymousForestViolation {
+                document,
                 axiom,
                 condition: AnonymousForestCondition::Cycle,
             }));
@@ -102,13 +109,15 @@ impl<E: Copy> Work<E> {
     }
 }
 
+/// Disjoint sets over document-scoped anonymous individuals.
 pub(crate) struct Forest<'a, B> {
-    ids: HashMap<&'a B, usize>,
+    // bounded: one entry per distinct anonymous individual of the closure.
+    ids: HashMap<ScopedAnonymous<'a, B>, usize>,
     vertices: Vec<Vertex<'a, B>>,
 }
 
 struct Vertex<'a, B> {
-    individual: &'a B,
+    individual: ScopedAnonymous<'a, B>,
     parent: usize,
     size: usize,
 }
@@ -121,7 +130,7 @@ impl<'a, B: Eq + Hash> Forest<'a, B> {
         }
     }
 
-    pub(crate) fn vertex(&mut self, individual: &'a B) -> usize {
+    pub(crate) fn vertex(&mut self, individual: ScopedAnonymous<'a, B>) -> usize {
         *self.ids.entry(individual).or_insert_with(|| {
             let index = self.vertices.len();
             self.vertices.push(Vertex {
@@ -133,7 +142,7 @@ impl<'a, B: Eq + Hash> Forest<'a, B> {
         })
     }
 
-    pub(crate) fn individuals(&self) -> impl ExactSizeIterator<Item = &'a B> + '_ {
+    pub(crate) fn individuals(&self) -> impl ExactSizeIterator<Item = ScopedAnonymous<'a, B>> + '_ {
         self.vertices.iter().map(|vertex| vertex.individual)
     }
 
