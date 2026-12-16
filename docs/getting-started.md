@@ -40,28 +40,37 @@ fn report(axioms: &[Axiom]) {
 `None` means *this* check found nothing wrong with *this* axiom. It does not
 mean the axiom, or the ontology, belongs to the profile.
 
-## Global checks need the closure and a budget
+## Global checks stream the closure under a budget
 
-Global checks take a slice with every axiom of the imports closure and a work
-budget. They return `Result<Option<Violation>, WorkLimit>`:
+A global check is a value implementing `ClosureCheck`. It pulls the axioms of
+the whole imports closure from any asynchronous `Stream` of
+`Result<Axiom, E>`, one at a time: the next axiom is requested only after the
+previous one has been examined and dropped, and pulling stops as soon as the
+verdict is known. The check keeps state per name (entity, datatype, property),
+never the axioms themselves, so the closure never has to fit in memory. Feed
+it straight from your parser:
 
 ```rust
-use owl_profile_validator::check_entity_declarations;
+use futures_core::Stream;
+use owl_profile_validator::{ClosureCheck, EntityDeclarationCoverage, ScanError};
 use owl_structural_model::Axiom;
 
-fn declarations(closure: &[Axiom]) {
-    match check_entity_declarations(closure, 1_000_000) {
+async fn declarations<E: std::fmt::Display>(closure: impl Stream<Item = Result<Axiom, E>>) {
+    match EntityDeclarationCoverage::new(1_000_000).scan(closure).await {
         Ok(None) => println!("every used entity is declared"),
-        Ok(Some(missing)) => println!("undeclared entity: {missing:?}"),
-        Err(limit) => println!("gave up: {limit}"),
+        Ok(Some(missing)) => println!("undeclared {} at {}", missing.iri, missing.position),
+        Err(ScanError::Check(limit)) => println!("gave up: {limit}"),
+        Err(ScanError::Source(error)) => println!("could not read the closure: {error}"),
     }
 }
 ```
 
 - `Ok(None)` — no violation found within the budget.
-- `Ok(Some(v))` — the first violation; `v` borrows the offending axiom.
-- `Err(limit)` — the budget ran out. Raise it, or treat the result as unknown.
-  It never means "valid".
+- `Ok(Some(v))` — the first violation. It owns its evidence and names the
+  offending axiom by its `AxiomPosition`, the ordinal in your stream.
+- `Err(ScanError::Check(limit))` — the budget ran out. Raise it, or treat the
+  result as unknown. It never means "valid".
+- `Err(ScanError::Source(error))` — your stream failed.
 
 The anonymous-individual graph checks are the exception: they take one
 `OntologyDocument` per ontology instead of a flat slice, because blank-node IDs
@@ -72,9 +81,10 @@ a reasonable start. Each check documents what one unit of work counts.
 
 ## Reading a diagnostic
 
-Diagnostics *borrow* from your input instead of copying it, so you can locate
-the exact axiom (for example with `std::ptr::eq`) and report its source
-position from your parser. Most diagnostics also name the profile, the reason
+Per-axiom diagnostics *borrow* from the axiom you passed, so you can locate the
+exact nested expression (for example with `std::ptr::eq`). Streaming
+diagnostics own their evidence and give the `AxiomPosition`, which you map
+back to your parser's source location. Most diagnostics also name the profile, the reason
 (a `…Condition` enum), and the exact nested expression, literal or individual.
 
 ## Checking a whole profile

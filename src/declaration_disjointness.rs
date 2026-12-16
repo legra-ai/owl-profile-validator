@@ -1,19 +1,31 @@
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::HashMap;
 
 use owl_structural_model::{
-    Axiom, BlankNodeId, BuiltInEntity, EntityKind, OwlDatatype, OwlLiteral,
-    ReservedAnnotationProperty, VocabularyTerm,
+    Axiom, BuiltInEntity, Entity, EntityKind, OwlDatatype, ReservedAnnotationProperty,
+    VocabularyTerm,
 };
+
+use crate::{
+    scan::{AxiomPosition, ClosureCheck},
+    vocabulary_iri::VocabularyIri,
+};
+
+/// One declaration axiom of the closure: its position and declared entity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclarationWitness {
+    pub position: AxiomPosition,
+    pub entity: Entity,
+}
 
 /// The declarations witnessing an OWL 2 DL typing conflict.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DeclarationConflict<'a, L = OwlLiteral, B = BlankNodeId> {
+pub enum DeclarationConflict {
     Explicit {
-        first: &'a Axiom<L, B>,
-        second: &'a Axiom<L, B>,
+        first: DeclarationWitness,
+        second: DeclarationWitness,
     },
     Implicit {
-        declaration: &'a Axiom<L, B>,
+        declaration: DeclarationWitness,
         builtin_kind: EntityKind,
     },
 }
@@ -36,7 +48,28 @@ impl std::fmt::Display for DeclarationLimit {
 
 impl std::error::Error for DeclarationLimit {}
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// Counts observed axioms against a caller-supplied limit.
+#[derive(Debug, Clone)]
+pub(crate) struct AxiomBudget {
+    seen: usize,
+    limit: usize,
+}
+
+impl AxiomBudget {
+    pub(crate) fn new(limit: usize) -> Self {
+        Self { seen: 0, limit }
+    }
+
+    pub(crate) fn visit(&mut self) -> Result<(), DeclarationLimit> {
+        if self.seen == self.limit {
+            return Err(DeclarationLimit { limit: self.limit });
+        }
+        self.seen += 1;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum TypingFamily {
     ClassOrDatatype,
     Property,
@@ -69,49 +102,86 @@ pub(crate) fn builtin_kind(iri: &str) -> Option<EntityKind> {
     }
 }
 
-/// Check closure-wide declaration disjointness under OWL 2 Structural
-/// Specification §5.8.1. Supply the complete axiom closure, including imports.
+/// Checks closure-wide declaration disjointness under OWL 2 Structural
+/// Specification §5.8.1. Scan the complete axiom closure, including imports.
 /// Table 5 built-in declarations participate without input rows.
-/// Stores at most one borrowed witness per IRI and typing family. Every
-/// visited axiom consumes budget, including duplicate and non-declaration axioms.
-/// Declaration coverage of entity uses and reserved vocabulary need separate checks.
-pub fn check_declaration_disjointness<L, B>(
-    axioms: &[Axiom<L, B>],
-    max_axioms: usize,
-) -> Result<Option<DeclarationConflict<'_, L, B>>, DeclarationLimit> {
-    let mut declarations = HashMap::new();
-    for (index, axiom) in axioms.iter().enumerate() {
-        if index == max_axioms {
-            return Err(DeclarationLimit { limit: max_axioms });
+/// Retains the first declared kind and position per IRI and typing family,
+/// so its state is bounded by the vocabulary. Every observed axiom consumes
+/// budget, including duplicate and non-declaration axioms. Declaration
+/// coverage of entity uses and reserved vocabulary need separate checks.
+#[derive(Debug, Clone)]
+pub struct DeclarationDisjointness {
+    budget: AxiomBudget,
+    // bounded: one entry per declared IRI and typing family.
+    declarations: HashMap<(TypingFamily, VocabularyIri), (EntityKind, AxiomPosition)>,
+    conflict: Option<DeclarationConflict>,
+}
+
+impl DeclarationDisjointness {
+    /// Allow at most `max_axioms` observed axioms.
+    #[must_use]
+    pub fn new(max_axioms: usize) -> Self {
+        Self {
+            budget: AxiomBudget::new(max_axioms),
+            declarations: HashMap::new(),
+            conflict: None,
         }
-        let Axiom::Declaration { entity, .. } = axiom else {
-            continue;
-        };
+    }
+
+    fn declare(&mut self, position: AxiomPosition, entity: &Entity) -> Option<DeclarationConflict> {
         let kind = entity.kind();
-        let Some(typing_family) = family(kind) else {
-            continue;
+        let typing_family = family(kind)?;
+        let iri = entity.iri().as_str();
+        let witness = || DeclarationWitness {
+            position,
+            entity: entity.clone(),
         };
-        if let Some(builtin_kind) = builtin_kind(entity.iri().as_str())
+        if let Some(builtin_kind) = builtin_kind(iri)
             && builtin_kind != kind
             && family(builtin_kind) == Some(typing_family)
         {
-            return Ok(Some(DeclarationConflict::Implicit {
-                declaration: axiom,
+            return Some(DeclarationConflict::Implicit {
+                declaration: witness(),
                 builtin_kind,
-            }));
+            });
         }
-        match declarations.entry((typing_family, entity.iri())) {
-            Entry::Vacant(entry) => {
-                entry.insert((kind, axiom));
+        let slot = (typing_family, VocabularyIri::copied(iri));
+        match self.declarations.get(&slot) {
+            None => {
+                self.declarations.insert(slot, (kind, position));
+                None
             }
-            Entry::Occupied(entry) if entry.get().0 != kind => {
-                return Ok(Some(DeclarationConflict::Explicit {
-                    first: entry.get().1,
-                    second: axiom,
-                }));
+            Some(&(first_kind, first_position)) if first_kind != kind => {
+                Some(DeclarationConflict::Explicit {
+                    first: DeclarationWitness {
+                        position: first_position,
+                        entity: Entity::new(first_kind, entity.iri().clone()),
+                    },
+                    second: witness(),
+                })
             }
-            Entry::Occupied(_) => {}
+            Some(_) => None,
         }
     }
-    Ok(None)
+}
+
+impl<L, B> ClosureCheck<Axiom<L, B>> for DeclarationDisjointness {
+    type Violation = DeclarationConflict;
+    type Error = DeclarationLimit;
+
+    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+        self.budget.visit()?;
+        if let Axiom::Declaration { entity, .. } = axiom {
+            self.conflict = self.declare(position, entity);
+        }
+        Ok(())
+    }
+
+    fn is_decided(&self) -> bool {
+        self.conflict.is_some()
+    }
+
+    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+        Ok(self.conflict)
+    }
 }
