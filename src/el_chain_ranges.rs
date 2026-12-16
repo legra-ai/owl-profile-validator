@@ -89,7 +89,11 @@ impl<L: Clone + Eq, B: Clone + Eq> ClosureCheck<Axiom<L, B>> for ElChainRanges<L
     type Violation = ElChainRangeViolation;
     type Error = ElChainRangeWorkLimit;
 
-    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+    async fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<L, B>,
+    ) -> Result<(), Self::Error> {
         self.budget.step()?;
         match axiom {
             Axiom::SubObjectPropertyOf {
@@ -132,7 +136,7 @@ impl<L: Clone + Eq, B: Clone + Eq> ClosureCheck<Axiom<L, B>> for ElChainRanges<L
         Ok(())
     }
 
-    fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
         let budget = &mut self.budget;
         for (chain_axiom, tail, super_property) in &self.chains {
             if self.ranges.is_empty() {

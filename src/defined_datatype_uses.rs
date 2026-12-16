@@ -67,7 +67,7 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DefinedDatatypeUses {
     type Violation = DefinedDatatypeUse;
     type Error = DatatypeDefinitionLimit;
 
-    fn observe(
+    async fn observe(
         &mut self,
         position: AxiomPosition,
         axiom: &Axiom<OwlLiteral, B>,
@@ -110,7 +110,7 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DefinedDatatypeUses {
         Ok(())
     }
 
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self
             .uses
             .earliest(|datatype| self.definitions.contains(datatype.as_str()))

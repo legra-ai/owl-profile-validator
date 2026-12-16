@@ -2,6 +2,8 @@
 
 use owl_structural_model::{Axiom, BlankNodeId, ClassExpression, ClassExpressionKind, OwlLiteral};
 
+use crate::cooperative::Cooperation;
+
 /// The class grammar at the offending position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RlClassPosition {
@@ -32,7 +34,9 @@ pub struct RlClassViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// Checks sections 4.2.3 and 4.2.5 of OWL 2 Profiles (Second Edition).
 /// Axiom families, data ranges, entity restrictions, and global conditions
 /// are separate checks.
-pub fn check_rl_class_positions<L, B>(axiom: &Axiom<L, B>) -> Option<RlClassViolation<'_, L, B>> {
+pub async fn check_rl_class_positions<L, B>(
+    axiom: &Axiom<L, B>,
+) -> Option<RlClassViolation<'_, L, B>> {
     use RlClassPosition::{Equivalent, SubClass, SuperClass};
 
     let (classes, position) = match axiom {
@@ -41,8 +45,10 @@ pub fn check_rl_class_positions<L, B>(axiom: &Axiom<L, B>) -> Option<RlClassViol
             super_class,
             ..
         } => {
-            return check(axiom, std::slice::from_ref(sub_class), SubClass)
-                .or_else(|| check(axiom, std::slice::from_ref(super_class), SuperClass));
+            return match check(axiom, std::slice::from_ref(sub_class), SubClass).await {
+                Some(violation) => Some(violation),
+                None => check(axiom, std::slice::from_ref(super_class), SuperClass).await,
+            };
         }
         Axiom::EquivalentClasses { classes, .. } => (classes.as_slice(), Equivalent),
         Axiom::DisjointClasses { classes, .. } => (classes.as_slice(), SubClass),
@@ -54,10 +60,10 @@ pub fn check_rl_class_positions<L, B>(axiom: &Axiom<L, B>) -> Option<RlClassViol
         Axiom::HasKey { class, .. } => (std::slice::from_ref(class), SubClass),
         _ => return None,
     };
-    check(axiom, classes, position)
+    check(axiom, classes, position).await
 }
 
-fn check<'a, L, B>(
+async fn check<'a, L, B>(
     axiom: &'a Axiom<L, B>,
     classes: &'a [ClassExpression<L, B>],
     position: RlClassPosition,
@@ -69,6 +75,7 @@ fn check<'a, L, B>(
     };
     use RlClassPosition::{SubClass, SuperClass};
 
+    let mut cooperation = Cooperation::new();
     let mut stack = vec![(classes.iter(), position)];
     while let Some((cursor, position)) = stack.last_mut() {
         let position = *position;
@@ -76,6 +83,7 @@ fn check<'a, L, B>(
             stack.pop();
             continue;
         };
+        cooperation.tick().await;
         let condition = match (position, expression) {
             (_, Named(_)) if expression.is_thing() => RlClassCondition::OwlThing,
             (_, Named(_) | ObjectHasValue { .. } | DataHasValue { .. })

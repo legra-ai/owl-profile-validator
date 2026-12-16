@@ -82,7 +82,7 @@ impl<L, B: Clone> ClosureCheck<ScopedAxiom<L, B>> for AnonymousOperands<B> {
     type Violation = AnonymousOperandViolation<B>;
     type Error = AnonymousOperandWorkLimit;
 
-    fn observe(
+    async fn observe(
         &mut self,
         position: AxiomPosition,
         scoped: &ScopedAxiom<L, B>,
@@ -112,7 +112,7 @@ impl<L, B: Clone> ClosureCheck<ScopedAxiom<L, B>> for AnonymousOperands<B> {
         self.found.is_some()
     }
 
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self.found)
     }
 }

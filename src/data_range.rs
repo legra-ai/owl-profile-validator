@@ -2,7 +2,7 @@ use owl_structural_model::{
     AnnotationValue, Axiom, BlankNodeId, ClassExpression, DataRange, DataRangeKind, OwlLiteral,
 };
 
-use crate::Profile;
+use crate::{Profile, cooperative::Cooperation};
 
 /// Why a data range is excluded by a profile's structural grammar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,7 +27,30 @@ pub struct DataRangeViolation<'a, L = OwlLiteral> {
 /// Edition). The caller supplies range occurrences from axioms and their class
 /// expressions. Literal datatypes, lexical forms, and global restrictions are
 /// separate checks.
-pub fn check_data_range<L>(
+pub async fn check_data_range<L>(
+    profile: Profile,
+    root: &DataRange<L>,
+) -> Option<DataRangeViolation<'_, L>> {
+    let mut cooperation = Cooperation::new();
+    let mut cursors = vec![std::slice::from_ref(root).iter()];
+    while let Some(cursor) = cursors.last_mut() {
+        let Some(range) = cursor.next() else {
+            cursors.pop();
+            continue;
+        };
+        cooperation.tick().await;
+        match RangeStep::of(profile, range) {
+            RangeStep::Admitted => {}
+            RangeStep::Descend(operands) => cursors.push(operands.iter()),
+            RangeStep::Rejected(violation) => return Some(violation),
+        }
+    }
+    None
+}
+
+/// The same walk as [`check_data_range`] for callers inside a synchronous
+/// operand visitor over an axiom that is already in memory.
+fn first_data_range_violation<L>(
     profile: Profile,
     root: &DataRange<L>,
 ) -> Option<DataRangeViolation<'_, L>> {
@@ -37,18 +60,33 @@ pub fn check_data_range<L>(
             cursors.pop();
             continue;
         };
+        match RangeStep::of(profile, range) {
+            RangeStep::Admitted => {}
+            RangeStep::Descend(operands) => cursors.push(operands.iter()),
+            RangeStep::Rejected(violation) => return Some(violation),
+        }
+    }
+    None
+}
+
+/// What one data range node means for the walk.
+enum RangeStep<'a, L> {
+    Admitted,
+    Descend(&'a [DataRange<L>]),
+    Rejected(DataRangeViolation<'a, L>),
+}
+
+impl<'a, L> RangeStep<'a, L> {
+    fn of(profile: Profile, range: &'a DataRange<L>) -> Self {
         let condition = match range {
             DataRange::Datatype(datatype) if admits_datatype(profile, datatype.as_str()) => {
-                continue;
+                return Self::Admitted;
             }
             DataRange::Datatype(_) => DataRangeCondition::UnsupportedDatatype,
-            DataRange::DataIntersectionOf(operands) => {
-                cursors.push(operands.iter());
-                continue;
-            }
+            DataRange::DataIntersectionOf(operands) => return Self::Descend(operands),
             DataRange::DataOneOf(operands) if profile == Profile::El => {
                 if operands.len() == 1 {
-                    continue;
+                    return Self::Admitted;
                 }
                 DataRangeCondition::EnumerationArity {
                     actual: operands.len(),
@@ -56,13 +94,12 @@ pub fn check_data_range<L>(
             }
             _ => DataRangeCondition::DisallowedKind(range.kind()),
         };
-        return Some(DataRangeViolation {
+        Self::Rejected(DataRangeViolation {
             profile,
             range,
             condition,
-        });
+        })
     }
-    None
 }
 
 pub(crate) fn admits_datatype(profile: Profile, iri: &str) -> bool {
@@ -101,13 +138,13 @@ pub struct AxiomDataRangeViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// Apply the local data-range rules to an axiom's explicit ranges, including
 /// ranges nested within class expressions. This does not check the surrounding
 /// class grammar, declared datatype entities, or literal contents.
-pub fn check_axiom_data_ranges<L, B>(
+pub async fn check_axiom_data_ranges<L, B>(
     profile: Profile,
     axiom: &Axiom<L, B>,
 ) -> Option<AxiomDataRangeViolation<'_, L, B>> {
     let violation = check_axiom_operands(
         axiom,
-        |range| check_data_range(profile, range),
+        |range| first_data_range_violation(profile, range),
         |_| None,
         |_| None,
     )?;

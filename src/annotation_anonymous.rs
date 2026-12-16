@@ -45,7 +45,7 @@ impl Profile {
 /// individuals (OWL 2 Profiles §2.2.1, §3.2.1). The Individual production
 /// in logical operands is covered by `check_assertion_individuals` and the
 /// class-expression checks. RL never reports.
-pub fn check_annotation_anonymous_individuals<L, B>(
+pub async fn check_annotation_anonymous_individuals<L, B>(
     profile: Profile,
     axiom: &Axiom<L, B>,
 ) -> Option<AnnotationAnonymousViolation<'_, L, B>> {
@@ -82,7 +82,7 @@ pub fn check_annotation_anonymous_individuals<L, B>(
 
 /// Check ontology annotations, including nested annotations, in source order.
 /// Callers may pass annotations one document at a time.
-pub fn check_ontology_annotation_anonymous_individuals<L, B>(
+pub async fn check_ontology_annotation_anonymous_individuals<L, B>(
     profile: Profile,
     annotations: &[Annotation<L, B>],
 ) -> Option<OntologyAnnotationAnonymousViolation<'_, L, B>> {

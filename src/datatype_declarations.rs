@@ -18,7 +18,7 @@ pub struct ExcludedDatatypeDeclaration<'a, L = OwlLiteral, B = BlankNodeId> {
 /// `xsd:double` in EL and QL or `owl:real` in RL, which "MUST NOT be used".
 /// Datatypes outside the map are ontology-defined; their uses in data ranges
 /// are checked by `check_axiom_data_ranges`.
-pub fn check_datatype_declaration<L, B>(
+pub async fn check_datatype_declaration<L, B>(
     profile: Profile,
     axiom: &Axiom<L, B>,
 ) -> Option<ExcludedDatatypeDeclaration<'_, L, B>> {

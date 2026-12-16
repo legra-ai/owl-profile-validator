@@ -123,7 +123,11 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for SimpleObjectProperties {
     type Violation = NonSimplePropertyViolation;
     type Error = PropertyHierarchyWorkLimit;
 
-    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+    async fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<L, B>,
+    ) -> Result<(), Self::Error> {
         self.budget.step()?;
         self.hierarchy.record(axiom, &mut self.budget)?;
         if let Axiom::TransitiveObjectProperty { property, .. }
@@ -146,7 +150,7 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for SimpleObjectProperties {
         Ok(())
     }
 
-    fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
         let non_simple = self.non_simple()?;
         let mut earliest: Option<&(Occurrence, ObjectPropertyExpression, SimplePropertyPosition)> =
             None;

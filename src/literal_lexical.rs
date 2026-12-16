@@ -68,7 +68,7 @@ fn ill_typed(literal: &OwlLiteral) -> Result<Option<LexicalSpace>, UndecidedLite
 /// # Errors
 /// Returns [`UndecidedLiteral`] when a literal exceeds a validator limit
 /// before the first ill-typed literal is found.
-pub fn check_axiom_literal_lexical_forms<B>(
+pub async fn check_axiom_literal_lexical_forms<B>(
     axiom: &Axiom<OwlLiteral, B>,
 ) -> Result<Option<IllTypedLiteral<'_, B>>, UndecidedLiteral<'_>> {
     let check = |literal| match ill_typed(literal) {
@@ -89,13 +89,15 @@ pub fn check_axiom_literal_lexical_forms<B>(
     if let Some(result) = operands {
         return result.map(Some);
     }
-    check_ontology_annotation_literal_lexical_forms(axiom.annotations().as_slice()).map(|found| {
-        found.map(|violation| IllTypedLiteral {
-            axiom,
-            literal: violation.literal,
-            datatype: violation.datatype,
+    check_ontology_annotation_literal_lexical_forms(axiom.annotations().as_slice())
+        .await
+        .map(|found| {
+            found.map(|violation| IllTypedLiteral {
+                axiom,
+                literal: violation.literal,
+                datatype: violation.datatype,
+            })
         })
-    })
 }
 
 /// Check ontology annotations, including nested annotations, in source
@@ -103,7 +105,7 @@ pub fn check_axiom_literal_lexical_forms<B>(
 ///
 /// # Errors
 /// Returns [`UndecidedLiteral`] when a literal exceeds a validator limit.
-pub fn check_ontology_annotation_literal_lexical_forms<B>(
+pub async fn check_ontology_annotation_literal_lexical_forms<B>(
     annotations: &[Annotation<OwlLiteral, B>],
 ) -> Result<Option<IllTypedAnnotationLiteral<'_, B>>, UndecidedLiteral<'_>> {
     check_annotation_literals(annotations, |annotation, literal| {

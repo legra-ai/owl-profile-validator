@@ -32,15 +32,16 @@ fn assertion(value: OwlLiteral) -> Axiom<OwlLiteral, u32> {
     }
 }
 
-fn ill_typed(lexical: &str, datatype: &str) -> Option<LexicalSpace> {
+async fn ill_typed(lexical: &str, datatype: &str) -> Option<LexicalSpace> {
     let axiom = assertion(typed(lexical, datatype));
     check_axiom_literal_lexical_forms(&axiom)
+        .await
         .unwrap()
         .map(|violation| violation.datatype)
 }
 
-#[test]
-fn accepts_well_typed_literals_of_the_datatype_map() {
+#[tokio::test]
+async fn accepts_well_typed_literals_of_the_datatype_map() {
     for (lexical, datatype) in [
         ("12", "integer"),
         ("-0", "nonPositiveInteger"),
@@ -55,22 +56,28 @@ fn accepts_well_typed_literals_of_the_datatype_map() {
         ("relative/path", "anyURI"),
     ] {
         assert_eq!(
-            ill_typed(lexical, &format!("{XSD}{datatype}")),
+            ill_typed(lexical, &format!("{XSD}{datatype}")).await,
             None,
             "{lexical}"
         );
     }
-    assert_eq!(ill_typed("-3/4", &format!("{OWL}rational")), None);
-    assert_eq!(ill_typed("text@en", &format!("{RDF}PlainLiteral")), None);
-    assert_eq!(ill_typed("text@", &format!("{RDF}PlainLiteral")), None);
+    assert_eq!(ill_typed("-3/4", &format!("{OWL}rational")).await, None);
     assert_eq!(
-        ill_typed("<a xmlns=\"urn:x\">b</a>", &format!("{RDF}XMLLiteral")),
+        ill_typed("text@en", &format!("{RDF}PlainLiteral")).await,
+        None
+    );
+    assert_eq!(
+        ill_typed("text@", &format!("{RDF}PlainLiteral")).await,
+        None
+    );
+    assert_eq!(
+        ill_typed("<a xmlns=\"urn:x\">b</a>", &format!("{RDF}XMLLiteral")).await,
         None
     );
 }
 
-#[test]
-fn reports_literals_outside_the_lexical_space() {
+#[tokio::test]
+async fn reports_literals_outside_the_lexical_space() {
     for (lexical, datatype) in [
         ("twelve", "integer"),
         ("300", "byte"),
@@ -81,52 +88,57 @@ fn reports_literals_outside_the_lexical_space() {
         ("a b", "NCName"),
     ] {
         assert!(
-            ill_typed(lexical, &format!("{XSD}{datatype}")).is_some(),
+            ill_typed(lexical, &format!("{XSD}{datatype}"))
+                .await
+                .is_some(),
             "{lexical}"
         );
     }
     assert_eq!(
-        ill_typed("1", &format!("{OWL}real")),
+        ill_typed("1", &format!("{OWL}real")).await,
         Some(LexicalSpace::Real)
     );
     for lexical in ["1/0", "1/+2", "1 / 2", "1.5/2", "/2"] {
         assert_eq!(
-            ill_typed(lexical, &format!("{OWL}rational")),
+            ill_typed(lexical, &format!("{OWL}rational")).await,
             Some(LexicalSpace::Rational),
             "{lexical}"
         );
     }
     for lexical in ["no tag", "text@not a tag"] {
         assert_eq!(
-            ill_typed(lexical, &format!("{RDF}PlainLiteral")),
+            ill_typed(lexical, &format!("{RDF}PlainLiteral")).await,
             Some(LexicalSpace::PlainLiteral)
         );
     }
     assert_eq!(
-        ill_typed("<a>", &format!("{RDF}XMLLiteral")),
+        ill_typed("<a>", &format!("{RDF}XMLLiteral")).await,
         Some(LexicalSpace::XmlLiteral)
     );
 }
 
-#[test]
-fn abstains_outside_the_datatype_map() {
-    assert_eq!(ill_typed("not a date", &format!("{XSD}date")), None);
-    assert_eq!(ill_typed("anything", "urn:custom"), None);
+#[tokio::test]
+async fn abstains_outside_the_datatype_map() {
+    assert_eq!(ill_typed("not a date", &format!("{XSD}date")).await, None);
+    assert_eq!(ill_typed("anything", "urn:custom").await, None);
     assert_eq!(
-        ill_typed("anything", "http://www.w3.org/2000/01/rdf-schema#Literal"),
+        ill_typed("anything", "http://www.w3.org/2000/01/rdf-schema#Literal").await,
         None
     );
 }
 
-#[test]
-fn finds_nested_range_class_and_annotation_literals() {
+#[tokio::test]
+async fn finds_nested_range_class_and_annotation_literals() {
     let bad = typed("x", &format!("{XSD}integer"));
     let range = Axiom::<OwlLiteral, u32>::DataPropertyRange {
         property: iri("urn:p"),
         range: DataRange::data_one_of(vec![OwlLiteral::string("ok"), bad.clone()]).unwrap(),
         annotations: AxiomAnnotations::empty(),
     };
-    let violation = check_axiom_literal_lexical_forms(&range).unwrap().unwrap();
+    let violation = check_axiom_literal_lexical_forms(&range)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(violation.literal, &bad);
     assert!(std::ptr::eq(violation.axiom, &range));
 
@@ -137,7 +149,12 @@ fn finds_nested_range_class_and_annotation_literals() {
         },
         Individual::Named(iri("urn:i")),
     );
-    assert!(check_axiom_literal_lexical_forms(&class).unwrap().is_some());
+    assert!(
+        check_axiom_literal_lexical_forms(&class)
+            .await
+            .unwrap()
+            .is_some()
+    );
 
     let nested = Annotation::new(iri("urn:l"), AnnotationValue::Literal(bad.clone()));
     let outer = Annotation::new(iri("urn:l"), AnnotationValue::Iri(iri("urn:i")))
@@ -146,10 +163,12 @@ fn finds_nested_range_class_and_annotation_literals() {
         .with_annotations(AxiomAnnotations::new(vec![outer.clone()]));
     assert!(
         check_axiom_literal_lexical_forms(&annotated)
+            .await
             .unwrap()
             .is_some()
     );
     let violation = check_ontology_annotation_literal_lexical_forms(std::slice::from_ref(&outer))
+        .await
         .unwrap()
         .unwrap();
     assert_eq!(violation.literal, &bad);

@@ -22,8 +22,8 @@ fn subclass(super_class: Expression) -> Axiom<(), u32> {
     }
 }
 
-#[test]
-fn recognizes_nested_disallowed_class_kind_and_borrows_its_exact_expression() {
+#[tokio::test]
+async fn recognizes_nested_disallowed_class_kind_and_borrows_its_exact_expression() {
     let existential = ClassExpression::ObjectSomeValuesFrom {
         property: ObjectPropertyExpression::named(iri("urn:p")),
         filler: Box::new(ClassExpression::ObjectComplementOf(Box::new(named()))),
@@ -31,7 +31,7 @@ fn recognizes_nested_disallowed_class_kind_and_borrows_its_exact_expression() {
     let axiom = subclass(ClassExpression::ObjectIntersectionOf(
         OperandSet::try_new(vec![named(), existential]).unwrap(),
     ));
-    let violation = check_el_class_expressions(&axiom).unwrap();
+    let violation = check_el_class_expressions(&axiom).await.unwrap();
     assert!(std::ptr::eq(violation.axiom, &axiom));
     assert_eq!(
         violation.condition,
@@ -50,24 +50,27 @@ fn recognizes_nested_disallowed_class_kind_and_borrows_its_exact_expression() {
     assert!(std::ptr::eq(violation.expression, filler.as_ref()));
 }
 
-#[test]
-fn screens_inverse_roles_inside_object_restrictions() {
+#[tokio::test]
+async fn screens_inverse_roles_inside_object_restrictions() {
     let property = iri("urn:p");
     let named_role = subclass(ClassExpression::ObjectHasSelf {
         property: ObjectPropertyExpression::named(property.clone()),
     });
-    assert!(check_el_class_expressions(&named_role).is_none());
+    assert!(check_el_class_expressions(&named_role).await.is_none());
     let inverse = subclass(ClassExpression::ObjectHasSelf {
         property: ObjectPropertyExpression::inverse_of(property),
     });
     assert_eq!(
-        check_el_class_expressions(&inverse).unwrap().condition,
+        check_el_class_expressions(&inverse)
+            .await
+            .unwrap()
+            .condition,
         ElClassCondition::InverseObjectProperty,
     );
 }
 
-#[test]
-fn nominal_has_exactly_one_named_source_occurrence() {
+#[tokio::test]
+async fn nominal_has_exactly_one_named_source_occurrence() {
     let person = Individual::named(iri("urn:person"));
     for (individuals, expected) in [
         (vec![person.clone()], None),
@@ -84,7 +87,9 @@ fn nominal_has_exactly_one_named_source_occurrence() {
             OperandSet::try_new(individuals).unwrap(),
         ));
         assert_eq!(
-            check_el_class_expressions(&axiom).map(|v| v.condition),
+            check_el_class_expressions(&axiom)
+                .await
+                .map(|v| v.condition),
             expected
         );
     }

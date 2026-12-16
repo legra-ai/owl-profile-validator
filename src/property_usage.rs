@@ -18,7 +18,7 @@ pub struct RlPredefinedPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// 4.2.1 in their object/data property positions, including declarations,
 /// keys, chains, inverse expressions and nested class restrictions.
 /// Other uses of the same IRI, such as annotation values, are separate.
-pub fn check_rl_predefined_properties<L, B>(
+pub async fn check_rl_predefined_properties<L, B>(
     axiom: &Axiom<L, B>,
 ) -> Option<RlPredefinedPropertyViolation<'_, L, B>> {
     let (kind, property) = find_property_usage(axiom, true, is_excluded)?;
@@ -43,7 +43,7 @@ pub struct TopDataPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// this restriction. OWL RL additionally excludes that position; check its
 /// predefined-property restrictions separately. The caller applies this
 /// check to each axiom in the axiom closure.
-pub fn check_top_data_property_usage<L, B>(
+pub async fn check_top_data_property_usage<L, B>(
     axiom: &Axiom<L, B>,
 ) -> Option<TopDataPropertyViolation<'_, L, B>> {
     let (_, property) = find_property_usage(axiom, false, |kind, iri| {

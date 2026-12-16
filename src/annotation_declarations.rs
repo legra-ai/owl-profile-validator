@@ -66,12 +66,16 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for AnnotationPropertyDeclarationCoverage {
     type Violation = MissingAnnotationPropertyDeclaration;
     type Error = AnnotationDeclarationWorkLimit;
 
-    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+    async fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<L, B>,
+    ) -> Result<(), Self::Error> {
         let limit = self.limit();
         self.index.observe(position, axiom, None).map_err(|_| limit)
     }
 
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self.index.first_missing().map(|(_, property, site)| {
             MissingAnnotationPropertyDeclaration {
                 position: site.position,
@@ -155,7 +159,11 @@ impl<L, B, F: Fn(&L) -> &str> ClosureCheck<Axiom<L, B>> for EntityDeclarationCov
     type Violation = MissingEntityDeclaration;
     type Error = EntityDeclarationWorkLimit;
 
-    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+    async fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<L, B>,
+    ) -> Result<(), Self::Error> {
         let limit = EntityDeclarationWorkLimit {
             limit: self.index.limit(),
         };
@@ -164,7 +172,7 @@ impl<L, B, F: Fn(&L) -> &str> ClosureCheck<Axiom<L, B>> for EntityDeclarationCov
             .map_err(|_| limit)
     }
 
-    fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self
             .index
             .first_missing()

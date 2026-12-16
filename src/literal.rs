@@ -20,7 +20,7 @@ pub struct LiteralDatatypeViolation<'a, B = BlankNodeId> {
 /// literals rdf:PlainLiteral. Directional strings retain their distinct
 /// datatype. This check concerns datatype admission, independently of lexical
 /// validity, axiom grammar, and ontology-level annotations.
-pub fn check_axiom_literal_datatypes<B>(
+pub async fn check_axiom_literal_datatypes<B>(
     profile: Profile,
     axiom: &Axiom<OwlLiteral, B>,
 ) -> Option<LiteralDatatypeViolation<'_, B>> {
@@ -31,21 +31,21 @@ pub fn check_axiom_literal_datatypes<B>(
             literal,
         })
     };
-    check_axiom_operands(
+    if let Some(violation) = check_axiom_operands(
         axiom,
         |range| check_range_operands(range, &|_| None, &check),
         check,
         |_| None,
-    )
-    .or_else(|| {
-        check_ontology_annotation_literal_datatypes(profile, axiom.annotations().as_slice()).map(
-            |violation| LiteralDatatypeViolation {
-                profile,
-                axiom,
-                literal: violation.literal,
-            },
-        )
-    })
+    ) {
+        return Some(violation);
+    }
+    check_ontology_annotation_literal_datatypes(profile, axiom.annotations().as_slice())
+        .await
+        .map(|violation| LiteralDatatypeViolation {
+            profile,
+            axiom,
+            literal: violation.literal,
+        })
 }
 
 /// An unsupported datatype in the exact annotation holding the literal.
@@ -59,7 +59,7 @@ pub struct AnnotationLiteralDatatypeViolation<'a, B = BlankNodeId> {
 /// Check the profile datatype list for ontology annotations, including nested
 /// annotations, in source order. Callers may pass one annotation at a time
 /// as documents stream in. Lexical validity is checked separately.
-pub fn check_ontology_annotation_literal_datatypes<B>(
+pub async fn check_ontology_annotation_literal_datatypes<B>(
     profile: Profile,
     annotations: &[Annotation<OwlLiteral, B>],
 ) -> Option<AnnotationLiteralDatatypeViolation<'_, B>> {

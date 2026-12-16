@@ -58,28 +58,32 @@ fn named(value: &str) -> Individual<u32> {
 }
 
 /// Every local production check that applies to the axiom in the profile.
-fn admits(profile: Profile, axiom: &A) -> bool {
-    if check_axiom_form(profile, axiom).is_some() {
+async fn admits(profile: Profile, axiom: &A) -> bool {
+    if check_axiom_form(profile, axiom).await.is_some() {
         return false;
     }
     match profile {
         Profile::El => {
-            check_el_axiom_object_properties(axiom).is_none()
-                && check_el_class_expressions(axiom).is_none()
+            check_el_axiom_object_properties(axiom).await.is_none()
+                && check_el_class_expressions(axiom).await.is_none()
         }
-        Profile::Ql => check_ql_class_positions(axiom).is_none(),
-        Profile::Rl => check_rl_class_positions(axiom).is_none(),
+        Profile::Ql => check_ql_class_positions(axiom).await.is_none(),
+        Profile::Rl => check_rl_class_positions(axiom).await.is_none(),
     }
 }
 
-fn expect(axiom: A, el: bool, ql: bool, rl: bool) {
+async fn expect(axiom: A, el: bool, ql: bool, rl: bool) {
     for (profile, expected) in [(Profile::El, el), (Profile::Ql, ql), (Profile::Rl, rl)] {
-        assert_eq!(admits(profile, &axiom), expected, "{profile:?} {axiom:?}");
+        assert_eq!(
+            admits(profile, &axiom).await,
+            expected,
+            "{profile:?} {axiom:?}"
+        );
     }
 }
 
-#[test]
-fn object_property_axiom_forms_per_profile() {
+#[tokio::test]
+async fn object_property_axiom_forms_per_profile() {
     let property =
         |make: fn(ObjectPropertyExpression, AxiomAnnotations<(), u32>) -> A| make(p(), none());
     expect(
@@ -90,7 +94,8 @@ fn object_property_axiom_forms_per_profile() {
         false,
         false,
         true,
-    );
+    )
+    .await;
     expect(
         property(|property, annotations| A::InverseFunctionalObjectProperty {
             property,
@@ -99,7 +104,8 @@ fn object_property_axiom_forms_per_profile() {
         false,
         false,
         true,
-    );
+    )
+    .await;
     expect(
         property(|property, annotations| A::ReflexiveObjectProperty {
             property,
@@ -108,7 +114,8 @@ fn object_property_axiom_forms_per_profile() {
         true,
         true,
         false,
-    );
+    )
+    .await;
     expect(
         property(|property, annotations| A::SymmetricObjectProperty {
             property,
@@ -117,7 +124,8 @@ fn object_property_axiom_forms_per_profile() {
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         property(|property, annotations| A::AsymmetricObjectProperty {
             property,
@@ -126,7 +134,8 @@ fn object_property_axiom_forms_per_profile() {
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         property(|property, annotations| A::TransitiveObjectProperty {
             property,
@@ -135,13 +144,14 @@ fn object_property_axiom_forms_per_profile() {
         true,
         false,
         true,
-    );
+    )
+    .await;
     let irreflexive = A::IrreflexiveObjectProperty {
         property: p(),
         annotations: none(),
     };
-    assert!(!admits(Profile::El, &irreflexive));
-    assert!(admits(Profile::Rl, &irreflexive));
+    assert!(!admits(Profile::El, &irreflexive).await);
+    assert!(admits(Profile::Rl, &irreflexive).await);
     expect(
         A::DisjointObjectProperties {
             properties: OperandSet::try_new(vec![p(), q()]).unwrap(),
@@ -150,7 +160,8 @@ fn object_property_axiom_forms_per_profile() {
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::InverseObjectProperties {
             properties: UnorderedPair::new(p(), q()),
@@ -159,30 +170,34 @@ fn object_property_axiom_forms_per_profile() {
         false,
         true,
         true,
-    );
+    )
+    .await;
     let chain = ObjectPropertyChain::try_new(vec![p(), q()]).unwrap();
     expect(
         A::sub_object_property_of(SubObjectPropertyExpression::Chain(chain), q()),
         true,
         false,
         true,
-    );
+    )
+    .await;
 }
 
-#[test]
-fn inverse_operands_are_admitted_by_ql_and_rl_only() {
+#[tokio::test]
+async fn inverse_operands_are_admitted_by_ql_and_rl_only() {
     expect(
         A::sub_object_property_of(SubObjectPropertyExpression::Property(inv()), q()),
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::sub_object_property_of(SubObjectPropertyExpression::Property(p()), q()),
         true,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::EquivalentObjectProperties {
             properties: OperandSet::try_new(vec![inv(), q()]).unwrap(),
@@ -191,7 +206,8 @@ fn inverse_operands_are_admitted_by_ql_and_rl_only() {
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::ObjectPropertyDomain {
             property: inv(),
@@ -201,7 +217,8 @@ fn inverse_operands_are_admitted_by_ql_and_rl_only() {
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::ObjectPropertyRange {
             property: inv(),
@@ -211,13 +228,15 @@ fn inverse_operands_are_admitted_by_ql_and_rl_only() {
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::object_property_assertion(inv(), named("urn:a"), named("urn:b")),
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::HasKey {
             class: class("urn:C"),
@@ -227,7 +246,8 @@ fn inverse_operands_are_admitted_by_ql_and_rl_only() {
         false,
         false,
         true,
-    );
+    )
+    .await;
     expect(
         A::SubClassOf {
             sub_class: some(inv(), THING),
@@ -237,7 +257,8 @@ fn inverse_operands_are_admitted_by_ql_and_rl_only() {
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::SubClassOf {
             sub_class: class("urn:C"),
@@ -247,11 +268,12 @@ fn inverse_operands_are_admitted_by_ql_and_rl_only() {
         false,
         true,
         false,
-    );
+    )
+    .await;
 }
 
-#[test]
-fn domain_and_range_take_superclass_expressions() {
+#[tokio::test]
+async fn domain_and_range_take_superclass_expressions() {
     expect(
         A::ObjectPropertyDomain {
             property: p(),
@@ -263,7 +285,8 @@ fn domain_and_range_take_superclass_expressions() {
         false,
         false,
         false,
-    );
+    )
+    .await;
     expect(
         A::ObjectPropertyRange {
             property: p(),
@@ -273,7 +296,8 @@ fn domain_and_range_take_superclass_expressions() {
         true,
         true,
         false,
-    );
+    )
+    .await;
     expect(
         A::ObjectPropertyRange {
             property: p(),
@@ -283,7 +307,8 @@ fn domain_and_range_take_superclass_expressions() {
         true,
         true,
         false,
-    );
+    )
+    .await;
     expect(
         A::DataPropertyDomain {
             property: iri("urn:d"),
@@ -296,7 +321,8 @@ fn domain_and_range_take_superclass_expressions() {
         false,
         false,
         true,
-    );
+    )
+    .await;
     expect(
         A::DataPropertyDomain {
             property: iri("urn:d"),
@@ -306,11 +332,12 @@ fn domain_and_range_take_superclass_expressions() {
         false,
         true,
         true,
-    );
+    )
+    .await;
 }
 
-#[test]
-fn data_property_axiom_forms_per_profile() {
+#[tokio::test]
+async fn data_property_axiom_forms_per_profile() {
     let d = || iri("urn:d");
     let e = || iri("urn:e");
     expect(
@@ -322,7 +349,8 @@ fn data_property_axiom_forms_per_profile() {
         true,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::EquivalentDataProperties {
             properties: OperandSet::try_new(vec![d(), e()]).unwrap(),
@@ -331,7 +359,8 @@ fn data_property_axiom_forms_per_profile() {
         true,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::DisjointDataProperties {
             properties: OperandSet::try_new(vec![d(), e()]).unwrap(),
@@ -340,7 +369,8 @@ fn data_property_axiom_forms_per_profile() {
         false,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::DataPropertyRange {
             property: d(),
@@ -350,7 +380,8 @@ fn data_property_axiom_forms_per_profile() {
         true,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::FunctionalDataProperty {
             property: d(),
@@ -359,7 +390,8 @@ fn data_property_axiom_forms_per_profile() {
         true,
         false,
         true,
-    );
+    )
+    .await;
     expect(
         A::HasKey {
             class: class("urn:C"),
@@ -369,11 +401,12 @@ fn data_property_axiom_forms_per_profile() {
         true,
         false,
         true,
-    );
+    )
+    .await;
 }
 
-#[test]
-fn assertion_forms_per_profile() {
+#[tokio::test]
+async fn assertion_forms_per_profile() {
     expect(
         A::SameIndividual {
             individuals: OperandSet::try_new(vec![named("urn:a"), named("urn:b")]).unwrap(),
@@ -382,7 +415,8 @@ fn assertion_forms_per_profile() {
         true,
         false,
         true,
-    );
+    )
+    .await;
     expect(
         A::DifferentIndividuals {
             individuals: OperandSet::try_new(vec![named("urn:a"), named("urn:b")]).unwrap(),
@@ -391,7 +425,8 @@ fn assertion_forms_per_profile() {
         true,
         true,
         true,
-    );
+    )
+    .await;
     expect(
         A::NegativeObjectPropertyAssertion {
             property: p(),
@@ -402,5 +437,6 @@ fn assertion_forms_per_profile() {
         true,
         false,
         true,
-    );
+    )
+    .await;
 }

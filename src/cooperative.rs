@@ -1,0 +1,50 @@
+//! Cooperative yielding for long-running checks.
+//!
+//! A check never assumes its inputs stay in memory, so it runs inside an
+//! executor next to the work that loads and evicts them. Long loops hand
+//! control back to the executor every [`Cooperation::UNITS_PER_YIELD`] units of
+//! work, even when every input is immediately ready, so a wide axiom or an
+//! always-ready stream cannot starve other tasks. The library depends on no
+//! runtime: the yield wakes its own task and returns `Pending` once.
+
+use std::{future::poll_fn, task::Poll};
+
+/// Counts units of work and yields to the executor at a fixed interval.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Cooperation {
+    units: usize,
+}
+
+impl Cooperation {
+    /// Units of work between two yields.
+    pub(crate) const UNITS_PER_YIELD: usize = 256;
+
+    /// Start counting from zero.
+    pub(crate) const fn new() -> Self {
+        Self { units: 0 }
+    }
+
+    /// Account for one unit of work, yielding once the interval is reached.
+    pub(crate) async fn tick(&mut self) {
+        self.units += 1;
+        if self.units >= Self::UNITS_PER_YIELD {
+            self.units = 0;
+            Self::yield_now().await;
+        }
+    }
+
+    /// Return `Pending` once after waking the current task.
+    async fn yield_now() {
+        let mut yielded = false;
+        poll_fn(|context| {
+            if yielded {
+                Poll::Ready(())
+            } else {
+                yielded = true;
+                context.waker().wake_by_ref();
+                Poll::Pending
+            }
+        })
+        .await;
+    }
+}

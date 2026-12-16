@@ -73,7 +73,11 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for PropertyHierarchyRegularity {
     type Violation = IrregularPropertyChain;
     type Error = PropertyHierarchyWorkLimit;
 
-    fn observe(&mut self, position: AxiomPosition, axiom: &Axiom<L, B>) -> Result<(), Self::Error> {
+    async fn observe(
+        &mut self,
+        position: AxiomPosition,
+        axiom: &Axiom<L, B>,
+    ) -> Result<(), Self::Error> {
         self.budget.step()?;
         self.graph.hierarchy.record(axiom, &mut self.budget)?;
         self.found = self.graph.require(position, axiom, &mut self.budget)?;
@@ -84,7 +88,7 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for PropertyHierarchyRegularity {
         self.found.is_some()
     }
 
-    fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
+    async fn finish(mut self) -> Result<Option<Self::Violation>, Self::Error> {
         match self.found {
             Some(found) => Ok(Some(found)),
             None => self.graph.find_cycle(&mut self.budget),
