@@ -1,7 +1,10 @@
+mod common;
+
+use common::{documents, scan};
 use iri_rfc3987::Iri;
 use owl_profile_validator::{
-    AnonymousGraphViolation, AnonymousGraphWorkLimit, OntologyDocument,
-    check_anonymous_individual_graph,
+    AnonymousGraphViolation, AnonymousGraphWorkLimit, AnonymousIndividualGraph, AxiomPosition,
+    DocumentScanError,
 };
 use owl_structural_model::{
     Annotation, AnnotationValue, Axiom, AxiomAnnotations, BlankNodeId, Individual,
@@ -28,8 +31,8 @@ fn note(value: &str) -> Annotation {
     Annotation::new(iri("urn:note"), AnnotationValue::Iri(iri(value)))
 }
 
-#[test]
-fn differentiates_parallel_axioms_from_structurally_equal_rows() {
+#[tokio::test]
+async fn differentiates_parallel_axioms_from_structurally_equal_rows() {
     let a = anonymous("urn:scope:a");
     let b = anonymous("urn:scope:b");
     let base = property_assertion(a.clone(), "urn:p", b.clone());
@@ -45,10 +48,11 @@ fn differentiates_parallel_axioms_from_structurally_equal_rows() {
     let same = base.with_annotations(AxiomAnnotations::new(vec![rearranged]));
     assert_eq!(first, same);
     assert_eq!(
-        check_anonymous_individual_graph(
-            &[OntologyDocument::new(&[first.clone(), same.clone()])],
-            32
+        scan(
+            AnonymousIndividualGraph::new(32),
+            &documents(&[&[first.clone(), same.clone()]])
         )
+        .await
         .unwrap(),
         None
     );
@@ -60,22 +64,30 @@ fn differentiates_parallel_axioms_from_structurally_equal_rows() {
     ]));
     for other in [distinct, property_assertion(b.clone(), "urn:p", a.clone())] {
         let rows = [first.clone(), same.clone(), other];
-        let Some(AnonymousGraphViolation::ParallelAssertions { first, second }) =
-            check_anonymous_individual_graph(&[OntologyDocument::new(&rows)], 40).unwrap()
+        let Some(AnonymousGraphViolation::ParallelAssertions { first, second, .. }) =
+            scan(AnonymousIndividualGraph::new(40), &documents(&[&rows]))
+                .await
+                .unwrap()
         else {
             panic!("different assertion for the same pair was missed");
         };
-        assert!(std::ptr::eq(first, &rows[0]));
-        assert!(std::ptr::eq(second, &rows[2]));
+        assert_eq!(first, AxiomPosition::new(0));
+        assert_eq!(second, AxiomPosition::new(2));
     }
     assert_eq!(
-        check_anonymous_individual_graph(&[OntologyDocument::new(&[first, same])], 4),
-        Err(AnonymousGraphWorkLimit { limit: 4 }),
+        scan(
+            AnonymousIndividualGraph::new(4),
+            &documents(&[&[first, same]])
+        )
+        .await,
+        Err(DocumentScanError::WorkLimit(AnonymousGraphWorkLimit {
+            limit: 4
+        })),
     );
 }
 
-#[test]
-fn requires_one_low_attachment_vertex_per_component_and_reports_all_witnesses() {
+#[tokio::test]
+async fn requires_one_low_attachment_vertex_per_component_and_reports_its_first_witness() {
     let a = anonymous("urn:scope:a");
     let b = anonymous("urn:scope:b");
     let named = |value| Individual::Named(iri(value));
@@ -94,41 +106,45 @@ fn requires_one_low_attachment_vertex_per_component_and_reports_all_witnesses() 
         right_distinct,
     ];
     assert_eq!(
-        check_anonymous_individual_graph(&[OntologyDocument::new(&rows[..5])], 40).unwrap(),
+        scan(AnonymousIndividualGraph::new(40), &documents(&[&rows[..5]]))
+            .await
+            .unwrap(),
         None
     );
-    let Some(AnonymousGraphViolation::NamedAttachments { component }) =
-        check_anonymous_individual_graph(&[OntologyDocument::new(&rows)], 40).unwrap()
+    let Some(AnonymousGraphViolation::NamedAttachments { witness, members }) =
+        scan(AnonymousIndividualGraph::new(40), &documents(&[&rows]))
+            .await
+            .unwrap()
     else {
         panic!("missing attachment failure");
     };
-    assert_eq!(component.len(), 2);
+    assert_eq!(members, 2);
     let Individual::Anonymous(a_id) = a else {
         unreachable!()
     };
-    let Individual::Anonymous(b_id) = b else {
-        unreachable!()
-    };
-    assert_eq!(component[0].individual.node, &a_id);
-    assert_eq!(component[1].individual.node, &b_id);
-    assert!(std::ptr::eq(component[0].first, &rows[0]));
-    assert!(std::ptr::eq(component[0].second, &rows[3]));
-    assert!(std::ptr::eq(component[1].first, &rows[4]));
-    assert!(std::ptr::eq(component[1].second, &rows[5]));
+    assert_eq!(witness.individual.node, a_id);
+    assert_eq!(witness.first, AxiomPosition::new(0));
+    assert_eq!(witness.second, AxiomPosition::new(3));
     assert_eq!(
-        check_anonymous_individual_graph(&[OntologyDocument::new(&[left.clone(), left])], 20)
-            .unwrap(),
+        scan(
+            AnonymousIndividualGraph::new(20),
+            &documents(&[&[left.clone(), left]])
+        )
+        .await
+        .unwrap(),
         None
     );
     let singleton = [rows[4].clone(), rows[5].clone()];
     assert!(matches!(
-        check_anonymous_individual_graph(&[OntologyDocument::new(&singleton)], 20).unwrap(),
-        Some(AnonymousGraphViolation::NamedAttachments { component }) if component.len() == 1
+        scan(AnonymousIndividualGraph::new(20), &documents(&[&singleton]))
+            .await
+            .unwrap(),
+        Some(AnonymousGraphViolation::NamedAttachments { members: 1, .. })
     ));
 }
 
-#[test]
-fn unified_check_preserves_forest_failures_and_meters_finalization() {
+#[tokio::test]
+async fn unified_check_preserves_forest_failures_and_meters_finalization() {
     let a = anonymous("urn:scope:a");
     let b = anonymous("urn:scope:b");
     let c = anonymous("urn:scope:c");
@@ -138,17 +154,23 @@ fn unified_check_preserves_forest_failures_and_meters_finalization() {
         property_assertion(c, "urn:p", b),
     ];
     let Some(AnonymousGraphViolation::Forest(failure)) =
-        check_anonymous_individual_graph(&[OntologyDocument::new(&edges)], 24).unwrap()
+        scan(AnonymousIndividualGraph::new(24), &documents(&[&edges]))
+            .await
+            .unwrap()
     else {
         panic!("missing undirected cycle");
     };
-    assert!(std::ptr::eq(failure.axiom, &edges[2]));
+    assert_eq!(failure.position, AxiomPosition::new(2));
     assert_eq!(
-        check_anonymous_individual_graph(&[OntologyDocument::new(&edges[..1])], 7),
-        Err(AnonymousGraphWorkLimit { limit: 7 })
+        scan(AnonymousIndividualGraph::new(7), &documents(&[&edges[..1]])).await,
+        Err(DocumentScanError::WorkLimit(AnonymousGraphWorkLimit {
+            limit: 7
+        }))
     );
     assert_eq!(
-        check_anonymous_individual_graph(&[OntologyDocument::new(&edges[..1])], 8).unwrap(),
+        scan(AnonymousIndividualGraph::new(8), &documents(&[&edges[..1]]))
+            .await
+            .unwrap(),
         None
     );
 }

@@ -1,7 +1,9 @@
+mod common;
+
+use common::{documents, scan};
 use iri_rfc3987::Iri;
 use owl_profile_validator::{
-    AnonymousOperandPosition, AnonymousOperandWorkLimit, OntologyDocument,
-    check_dl_anonymous_operands,
+    AnonymousOperandPosition, AnonymousOperandWorkLimit, AnonymousOperands, AxiomPosition,
 };
 use owl_structural_model::{
     Annotation, AnnotationValue, Axiom, AxiomAnnotations, ClassExpression, Individual,
@@ -23,8 +25,8 @@ fn role() -> ObjectPropertyExpression {
     ObjectPropertyExpression::named(iri("urn:role"))
 }
 
-#[test]
-fn checks_four_axiom_forms_and_preserves_other_assertions() {
+#[tokio::test]
+async fn checks_four_axiom_forms_and_preserves_other_assertions() {
     let anonymous = Individual::Anonymous(7);
     let operands = || OperandSet::try_new(vec![named(), anonymous.clone()]).unwrap();
     for axiom in [
@@ -45,14 +47,13 @@ fn checks_four_axiom_forms_and_preserves_other_assertions() {
         },
     ] {
         let rows = [axiom];
-        let violation = check_dl_anonymous_operands(&[OntologyDocument::new(&rows)], 3)
+        let violation = scan(AnonymousOperands::new(3), &documents(&[&rows]))
+            .await
             .unwrap()
             .unwrap();
-        assert!(std::ptr::eq(violation.axiom, &rows[0]));
-        assert_eq!(violation.individual.node, &7);
-        assert!(
-            matches!(violation.position, AnonymousOperandPosition::Assertion(operand) if operand == &anonymous)
-        );
+        assert_eq!(violation.position, AxiomPosition::new(0));
+        assert_eq!(violation.individual.node, 7);
+        assert!(violation.operand == AnonymousOperandPosition::Assertion);
     }
     let allowed = [
         TestAxiom::object_property_assertion(role(), anonymous.clone(), named()),
@@ -65,51 +66,45 @@ fn checks_four_axiom_forms_and_preserves_other_assertions() {
         },
     ];
     assert_eq!(
-        check_dl_anonymous_operands(&[OntologyDocument::new(&allowed)], 4).unwrap(),
+        scan(AnonymousOperands::new(4), &documents(&[&allowed]))
+            .await
+            .unwrap(),
         None
     );
 }
 
-#[test]
-fn examines_one_of_and_has_value_in_nested_class_positions_with_exact_budget() {
+#[tokio::test]
+async fn examines_one_of_and_has_value_in_nested_class_positions_with_exact_budget() {
     let one_of = TestClass::object_one_of(vec![named(), Individual::Anonymous(17)]).unwrap();
     let rows = [TestAxiom::sub_class_of(
         TestClass::thing(),
         TestClass::object_some_values_from(role(), one_of),
     )];
     assert_eq!(
-        check_dl_anonymous_operands(&[OntologyDocument::new(&rows)], 5),
+        scan(AnonymousOperands::new(5), &documents(&[&rows])).await,
         Err(AnonymousOperandWorkLimit { limit: 5 })
     );
-    let failure = check_dl_anonymous_operands(&[OntologyDocument::new(&rows)], 6)
+    let failure = scan(AnonymousOperands::new(6), &documents(&[&rows]))
+        .await
         .unwrap()
         .unwrap();
-    assert_eq!(failure.individual.node, &17);
-    let TestAxiom::SubClassOf {
-        super_class: TestClass::ObjectSomeValuesFrom { filler, .. },
-        ..
-    } = &rows[0]
-    else {
-        unreachable!()
-    };
-    assert!(matches!(
-        failure.position,
-        AnonymousOperandPosition::ClassExpression { expression, operand }
-            if std::ptr::eq(expression, filler.as_ref()) && operand == &Individual::Anonymous(17)
-    ));
+    assert_eq!(failure.individual.node, 17);
+    assert_eq!(failure.operand, AnonymousOperandPosition::ObjectOneOf);
 
     let rows = [TestAxiom::class_assertion(
         TestClass::object_has_value(role(), Individual::Anonymous(18)),
         named(),
     )];
-    let failure = check_dl_anonymous_operands(&[OntologyDocument::new(&rows)], 3)
+    let failure = scan(AnonymousOperands::new(3), &documents(&[&rows]))
+        .await
         .unwrap()
         .unwrap();
-    assert_eq!(failure.individual.node, &18);
+    assert_eq!(failure.individual.node, 18);
+    assert_eq!(failure.operand, AnonymousOperandPosition::ObjectHasValue);
 }
 
-#[test]
-fn reports_anonymous_values_inside_annotations_of_forbidden_axiom_forms() {
+#[tokio::test]
+async fn reports_anonymous_values_inside_annotations_of_forbidden_axiom_forms() {
     let child = Annotation::new(iri("urn:child"), AnnotationValue::AnonymousIndividual(31));
     let parent = Annotation::new(iri("urn:parent"), AnnotationValue::Iri(iri("urn:value")))
         .with_annotations(AxiomAnnotations::new(vec![child]));
@@ -119,24 +114,27 @@ fn reports_anonymous_values_inside_annotations_of_forbidden_axiom_forms() {
             .with_annotations(annotations.clone()),
     ];
     assert_eq!(
-        check_dl_anonymous_operands(&[OntologyDocument::new(&prohibited)], 4),
+        scan(AnonymousOperands::new(4), &documents(&[&prohibited])).await,
         Err(AnonymousOperandWorkLimit { limit: 4 })
     );
-    let failure = check_dl_anonymous_operands(&[OntologyDocument::new(&prohibited)], 5)
+    let failure = scan(AnonymousOperands::new(5), &documents(&[&prohibited]))
+        .await
         .unwrap()
         .unwrap();
-    assert_eq!(failure.individual.node, &31);
+    assert_eq!(failure.individual.node, 31);
+    // The child annotation is visited second, after its parent.
     assert!(matches!(
-        failure.position,
-        AnonymousOperandPosition::AxiomAnnotation(annotation)
-            if std::ptr::eq(annotation, &prohibited[0].annotations().as_slice()[0].annotations().as_slice()[0])
+        failure.operand,
+        AnonymousOperandPosition::AxiomAnnotation(annotation) if annotation.ordinal() == 1
     ));
     let allowed = [
         TestAxiom::object_property_assertion(role(), named(), named())
             .with_annotations(annotations),
     ];
     assert_eq!(
-        check_dl_anonymous_operands(&[OntologyDocument::new(&allowed)], 1).unwrap(),
+        scan(AnonymousOperands::new(1), &documents(&[&allowed]))
+            .await
+            .unwrap(),
         None
     );
 }
