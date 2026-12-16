@@ -115,3 +115,6 @@ pub use data_range::{
     AxiomDataRangeViolation, DataRangeCondition, DataRangeViolation, check_axiom_data_ranges,
     check_data_range,
 };
+
+mod individuals;
+pub use individuals::{AssertionIndividualViolation, check_assertion_individuals};
