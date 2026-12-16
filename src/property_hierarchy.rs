@@ -60,6 +60,10 @@ impl PropertyNode {
         Self(self.0 ^ 1)
     }
 
+    pub(crate) fn from_index(index: usize) -> Self {
+        Self(index)
+    }
+
     pub(crate) fn index(self) -> usize {
         self.0
     }
