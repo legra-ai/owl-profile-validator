@@ -131,6 +131,11 @@ pub use literal::{
 mod lexical_space;
 pub use lexical_space::{LexicalSpace, Undecided};
 
+mod datatype_admission;
+pub use datatype_admission::{
+    DatatypeAdmissionWorkLimit, UndefinedDatatype, check_datatype_admission,
+};
+
 mod datatype_declarations;
 pub use datatype_declarations::{ExcludedDatatypeDeclaration, check_datatype_declaration};
 

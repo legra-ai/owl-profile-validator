@@ -30,7 +30,7 @@ page explains the rule in plain words first, then lists the functions.
 | `check_data_range`, `check_axiom_data_ranges`, `check_axiom_literal_datatypes`, `check_ontology_annotation_literal_datatypes` | ✓ | ✓ | ✓ | |
 | `check_assertion_individuals`, `check_annotation_anonymous_individuals`, `check_ontology_annotation_anonymous_individuals` | ✓ | ✓ | (never reports) | |
 | `check_axiom_literal_lexical_forms`, `check_ontology_annotation_literal_lexical_forms` | ✓ | ✓ | ✓ | ✓ |
-| All global OWL 2 DL checks (declarations, datatype definitions, anonymous graph, simple properties, regularity, `owl:topDataProperty`) | ✓ | ✓ | ✓ | ✓ |
+| All global OWL 2 DL checks (declarations, datatype admission and definitions, anonymous graph, simple properties, regularity, `owl:topDataProperty`) | ✓ | ✓ | ✓ | ✓ |
 
 The profiles are restrictions *on top of* OWL 2 DL, so the OWL 2 DL rules apply
 to every profile.
