@@ -18,9 +18,11 @@ An **ontology** is a set of statements about a domain. Each statement is an
 - *hasManager* always points to a *Person* — a property range axiom.
 - *alice* is an *Employee* — a class assertion about an individual.
 
-Ontologies are often stored as Turtle, RDF/XML or OWL functional syntax files.
+Ontologies are often stored as [Turtle](formats/turtle.md), [RDF/XML](formats/rdf-xml.md)
+or [OWL functional syntax](formats/owl-functional.md) files — see
+[File formats](formats/README.md) for how they differ.
 Sibling crates parse those formats into the in-memory model from
-[`owl-structural-model`](https://github.com/legra-ai/owl-structural-model) that
+[`owl-structural-model`](https://legra-ai.github.io/owl-structural-model/) that
 this library checks.
 
 ## The building blocks

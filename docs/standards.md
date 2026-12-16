@@ -1,6 +1,6 @@
 ---
 title: Standards and limits
-nav_order: 4
+nav_order: 5
 permalink: /standards/
 ---
 
@@ -35,15 +35,15 @@ These are implementation targets; conformance is reported with test evidence.
 
 | Crate | Purpose |
 | --- | --- |
-| [owl-structural-model](https://github.com/legra-ai/owl-structural-model) | The axiom model this library checks |
-| [owl-functional-codec](https://github.com/legra-ai/owl-functional-codec) | OWL functional syntax |
-| [owl-xml-codec](https://github.com/legra-ai/owl-xml-codec) | OWL/XML |
-| [owl-manchester-codec](https://github.com/legra-ai/owl-manchester-codec) | Manchester syntax |
-| [owl-rdf-mapping](https://github.com/legra-ai/owl-rdf-mapping) | OWL ↔ RDF graphs |
-| [rdf-line-codec](https://github.com/legra-ai/rdf-line-codec) | N-Triples / N-Quads |
-| [rdf-turtle-codec](https://github.com/legra-ai/rdf-turtle-codec) | Turtle / TriG |
-| [rdf-xml-codec](https://github.com/legra-ai/rdf-xml-codec) | RDF/XML |
-| [rdf-jsonld-codec](https://github.com/legra-ai/rdf-jsonld-codec) | JSON-LD |
-| [rdf-rdfa-codec](https://github.com/legra-ai/rdf-rdfa-codec) | RDFa |
+| [owl-structural-model](https://legra-ai.github.io/owl-structural-model/) | The axiom model this library checks |
+| [owl-functional-codec](https://legra-ai.github.io/owl-functional-codec/) | OWL functional syntax |
+| [owl-xml-codec](https://legra-ai.github.io/owl-xml-codec/) | OWL/XML |
+| [owl-manchester-codec](https://legra-ai.github.io/owl-manchester-codec/) | Manchester syntax |
+| [owl-rdf-mapping](https://legra-ai.github.io/owl-rdf-mapping/) | OWL ↔ RDF graphs |
+| [rdf-line-codec](https://legra-ai.github.io/rdf-line-codec/) | N-Triples / N-Quads |
+| [rdf-turtle-codec](https://legra-ai.github.io/rdf-turtle-codec/) | Turtle / TriG |
+| [rdf-xml-codec](https://legra-ai.github.io/rdf-xml-codec/) | RDF/XML |
+| [rdf-jsonld-codec](https://legra-ai.github.io/rdf-jsonld-codec/) | JSON-LD |
+| [rdf-rdfa-codec](https://legra-ai.github.io/rdf-rdfa-codec/) | RDFa |
 
 See the [OWL ecosystem map](https://legra-ai.github.io/owl-structural-model/ECOSYSTEM/).
