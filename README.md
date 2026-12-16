@@ -183,3 +183,10 @@ anonymous values in annotations on the four listed axiom forms. The
 checker returns the exact source position and meters axiom, expression,
 individual and annotation visits. Positive assertion subjects and endpoints
 may be anonymous. The anonymous graph rules use the graph checker.
+
+`check_annotation_anonymous_individuals` applies the EL and QL exclusion of
+anonymous individuals ([Profiles §2.2.1, §3.2.1](https://www.w3.org/TR/owl2-profiles/#Entities))
+to annotation assertion subjects and values and to nested axiom annotations.
+`check_ontology_annotation_anonymous_individuals` covers ontology annotations.
+RL admits anonymous individuals, so neither check reports for RL. Logical
+operands are covered by `check_assertion_individuals` and the class checks.
