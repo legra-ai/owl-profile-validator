@@ -115,10 +115,10 @@ pub(crate) fn owl_literal_datatype(literal: &OwlLiteral) -> &str {
     }
 }
 
-pub(crate) fn check_range_operands<'a, V>(
-    root: &'a DataRange,
-    check_range: &impl Fn(&'a DataRange) -> Option<V>,
-    check: &impl Fn(&'a OwlLiteral) -> Option<V>,
+pub(crate) fn check_range_operands<'a, L, V>(
+    root: &'a DataRange<L>,
+    check_range: &impl Fn(&'a DataRange<L>) -> Option<V>,
+    check: &impl Fn(&'a L) -> Option<V>,
 ) -> Option<V> {
     let mut cursors = vec![std::slice::from_ref(root).iter()];
     while let Some(cursor) = cursors.last_mut() {

@@ -13,3 +13,4 @@ owl-structural-model = "2.3.29"
 
 [dev-dependencies]
 iri-rfc3987 = "0.3.22"
+rdf-structural-model = "0.7.32"
