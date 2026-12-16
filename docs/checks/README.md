@@ -26,6 +26,7 @@ page explains the rule in plain words first, then lists the functions.
 | `check_el_class_expressions`, `check_el_axiom_object_properties`, `check_el_chain_ranges` | ✓ | | | |
 | `check_ql_class_positions` | | ✓ | | |
 | `check_rl_class_positions`, `check_rl_predefined_properties` | | | ✓ | |
+| `check_datatype_declaration` | ✓ | ✓ | ✓ | |
 | `check_data_range`, `check_axiom_data_ranges`, `check_axiom_literal_datatypes`, `check_ontology_annotation_literal_datatypes` | ✓ | ✓ | ✓ | |
 | `check_assertion_individuals`, `check_annotation_anonymous_individuals`, `check_ontology_annotation_anonymous_individuals` | ✓ | ✓ | (never reports) | |
 | `check_axiom_literal_lexical_forms`, `check_ontology_annotation_literal_lexical_forms` | ✓ | ✓ | ✓ | ✓ |
