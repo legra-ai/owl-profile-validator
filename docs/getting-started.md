@@ -8,21 +8,33 @@ permalink: /getting-started/
 
 ## Add the dependency
 
-The crate is not published on crates.io; depend on the Git repository:
+The crate is published on [crates.io](https://crates.io/crates/owl-profile-validator):
 
-```toml
-[dependencies]
-owl-profile-validator = { git = "https://github.com/legra-ai/owl-profile-validator" }
-owl-structural-model = "2.3.29"
+```sh
+cargo add owl-profile-validator owl-structural-model
 ```
 
 Axioms are values of `owl_structural_model::Axiom`. Obtain them from one of
 the parsers listed in [Standards and limits](standards.md#related-projects), or
 build them in code.
 
-## Local checks: one axiom at a time
+## Two kinds of check
 
-Pick a profile and check each axiom:
+| Kind | Looks at | Shape | Sync or async |
+| --- | --- | --- | --- |
+| **Local** | One axiom | `check_…(profile, &axiom)` function | Synchronous |
+| **Closure** | Every axiom of the imports closure | A type implementing `ClosureCheck` | Async: pulls a `Stream` |
+
+Local checks are plain functions: they look at one axiom that is already in
+memory and never wait for anything, so there is nothing to make `async`. Call
+them on each axiom as you read it.
+
+Closure checks must see every axiom, and an ontology can be far larger than
+memory. So they never take the whole closure at once: they **pull axioms one
+at a time from an async stream**, keep only small per-name state (for example,
+which names are declared), and stop pulling as soon as the answer is known.
+
+## Local checks: one axiom at a time
 
 ```rust
 use owl_profile_validator::{Profile, check_axiom_form};
@@ -38,17 +50,13 @@ fn report(axioms: &[Axiom]) {
 ```
 
 `None` means *this* check found nothing wrong with *this* axiom. It does not
-mean the axiom, or the ontology, belongs to the profile.
+mean the axiom, or the ontology, belongs to the profile. A local diagnostic
+borrows the axiom you passed in.
 
-## Global checks stream the closure under a budget
+## Closure checks: stream the imports closure
 
-A global check is a value implementing `ClosureCheck`. It pulls the axioms of
-the whole imports closure from any asynchronous `Stream` of
-`Result<Axiom, E>`, one at a time: the next axiom is requested only after the
-previous one has been examined and dropped, and pulling stops as soon as the
-verdict is known. The check keeps state per name (entity, datatype, property),
-never the axioms themselves, so the closure never has to fit in memory. Feed
-it straight from your parser:
+Create the check with a work budget, then `scan` a stream of
+`Result<Axiom, E>`, where `E` is your reader's error type:
 
 ```rust
 use futures_core::Stream;
@@ -58,34 +66,33 @@ use owl_structural_model::Axiom;
 async fn declarations<E: std::fmt::Display>(closure: impl Stream<Item = Result<Axiom, E>>) {
     match EntityDeclarationCoverage::new(1_000_000).scan(closure).await {
         Ok(None) => println!("every used entity is declared"),
-        Ok(Some(missing)) => println!("undeclared {} at {}", missing.iri, missing.position),
+        Ok(Some(missing)) => println!("undeclared entity: {missing:?}"),
+        Err(ScanError::Source(error)) => println!("reading the ontology failed: {error}"),
         Err(ScanError::Check(limit)) => println!("gave up: {limit}"),
-        Err(ScanError::Source(error)) => println!("could not read the closure: {error}"),
     }
 }
 ```
 
-- `Ok(None)` — no violation found within the budget.
-- `Ok(Some(v))` — the first violation. It owns its evidence and names the
-  offending axiom by its `AxiomPosition`, the ordinal in your stream.
-- `Err(ScanError::Check(limit))` — the budget ran out. Raise it, or treat the
-  result as unknown. It never means "valid".
-- `Err(ScanError::Source(error))` — your stream failed.
+- `Ok(None)` — no violation found.
+- `Ok(Some(v))` — the first violation. Because the axioms are not kept, `v`
+  names the offending axiom by its `AxiomPosition` (its 0-based place in the
+  stream); map that back to a file and line in your reader.
+- `Err(ScanError::Source(e))` — your stream returned an error.
+- `Err(ScanError::Check(limit))` — the work budget ran out. Raise it, or treat
+  the result as unknown. It never means "valid".
 
-The anonymous-individual graph checks are the exception: they take one
-`OntologyDocument` per ontology instead of a flat slice, because blank-node IDs
-are local to each file. See [Individuals](checks/individuals.md#pass-one-ontologydocument-per-ontology).
+The next axiom is requested only after the previous one has been processed,
+so a slow source is never flooded. If your axioms are already in a `Vec`, wrap
+them with `futures_util::stream::iter`.
 
 Pick a budget that grows with the closure size; a few times the axiom count is
 a reasonable start. Each check documents what one unit of work counts.
 
-## Reading a diagnostic
-
-Per-axiom diagnostics *borrow* from the axiom you passed, so you can locate the
-exact nested expression (for example with `std::ptr::eq`). Streaming
-diagnostics own their evidence and give the `AxiomPosition`, which you map
-back to your parser's source location. Most diagnostics also name the profile, the reason
-(a `…Condition` enum), and the exact nested expression, literal or individual.
+Closure checks are moving to this streaming form one group at a time; a check
+that still takes an in-memory slice says so on its page. The
+anonymous-individual checks take one `OntologyDocument` per ontology, because
+blank-node IDs are local to each file. See
+[Individuals](checks/individuals.md#pass-one-ontologydocument-per-ontology).
 
 ## Checking a whole profile
 
