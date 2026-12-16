@@ -107,3 +107,9 @@ Definition uniqueness and datatype admission are separate constraints.
 contains no definition of a built-in datatype and at most one structurally
 distinct definition per custom datatype. Repeated identical closure rows
 count once for uniqueness. The caller supplies an axiom-visit limit.
+
+`check_defined_datatype_uses` finds datatype restrictions and literals
+that use an ontology-defined datatype, including uses nested in class
+expressions, data ranges, or axiom annotations. The diagnostic borrows the
+operand, its enclosing axiom, and the datatype definition from the supplied
+axiom closure. A plain named range can refer to a defined datatype.
