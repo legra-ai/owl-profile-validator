@@ -118,3 +118,6 @@ pub use data_range::{
 
 mod individuals;
 pub use individuals::{AssertionIndividualViolation, check_assertion_individuals};
+
+mod literal;
+pub use literal::{LiteralDatatypeViolation, check_axiom_literal_datatypes};

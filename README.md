@@ -68,3 +68,9 @@ Literal validation and imports-closure constraints require separate checks.
 direct class, property, or identity assertion operand in EL or QL. It returns
 the exact operand and enclosing axiom. Axiom-form and nested class-expression
 rules are checked independently.
+
+`check_axiom_literal_datatypes` checks literal datatype admission throughout
+an axiom, including nested class expressions, data ranges and annotations.
+It interprets the shared model's ordinary language-tagged strings as OWL 2
+`rdf:PlainLiteral`. Lexical validation and ontology-level annotations require
+separate checks.

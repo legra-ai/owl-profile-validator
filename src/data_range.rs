@@ -1,5 +1,5 @@
 use owl_structural_model::{
-    Axiom, BlankNodeId, ClassExpression, DataRange, DataRangeKind, OwlLiteral,
+    AnnotationValue, Axiom, BlankNodeId, ClassExpression, DataRange, DataRangeKind, OwlLiteral,
 };
 
 use crate::Profile;
@@ -65,7 +65,7 @@ pub fn check_data_range<L>(
     None
 }
 
-fn admits_datatype(profile: Profile, iri: &str) -> bool {
+pub(crate) fn admits_datatype(profile: Profile, iri: &str) -> bool {
     match iri {
         "http://www.w3.org/1999/02/22-rdf-syntax-ns#PlainLiteral"
         | "http://www.w3.org/1999/02/22-rdf-syntax-ns#XMLLiteral"
@@ -105,25 +105,53 @@ pub fn check_axiom_data_ranges<L, B>(
     profile: Profile,
     axiom: &Axiom<L, B>,
 ) -> Option<AxiomDataRangeViolation<'_, L, B>> {
+    let violation =
+        check_axiom_operands(axiom, |range| check_data_range(profile, range), |_| None)?;
+    Some(AxiomDataRangeViolation { axiom, violation })
+}
+
+pub(crate) fn check_axiom_operands<'a, L, B, V>(
+    axiom: &'a Axiom<L, B>,
+    check_range: impl Fn(&'a DataRange<L>) -> Option<V>,
+    check_literal: impl Fn(&'a L) -> Option<V>,
+) -> Option<V> {
     use Axiom::*;
-    let violation = match axiom {
-        DataPropertyRange { range, .. } | DatatypeDefinition { range, .. } => {
-            check_data_range(profile, range)
-        }
+    match axiom {
+        DataPropertyRange { range, .. } | DatatypeDefinition { range, .. } => check_range(range),
         SubClassOf {
             sub_class,
             super_class,
             ..
-        } => check_class_ranges(profile, std::slice::from_ref(sub_class))
-            .or_else(|| check_class_ranges(profile, std::slice::from_ref(super_class))),
+        } => check_class_operands(
+            std::slice::from_ref(sub_class),
+            &check_range,
+            &check_literal,
+        )
+        .or_else(|| {
+            check_class_operands(
+                std::slice::from_ref(super_class),
+                &check_range,
+                &check_literal,
+            )
+        }),
         EquivalentClasses { classes, .. }
         | DisjointClasses { classes, .. }
-        | DisjointUnion { classes, .. } => check_class_ranges(profile, classes),
+        | DisjointUnion { classes, .. } => {
+            check_class_operands(classes, &check_range, &check_literal)
+        }
         ObjectPropertyDomain { domain: class, .. }
         | ObjectPropertyRange { range: class, .. }
         | DataPropertyDomain { domain: class, .. }
         | HasKey { class, .. }
-        | ClassAssertion { class, .. } => check_class_ranges(profile, std::slice::from_ref(class)),
+        | ClassAssertion { class, .. } => {
+            check_class_operands(std::slice::from_ref(class), &check_range, &check_literal)
+        }
+        DataPropertyAssertion { value, .. }
+        | NegativeDataPropertyAssertion { value, .. }
+        | AnnotationAssertion {
+            value: AnnotationValue::Literal(value),
+            ..
+        } => check_literal(value),
         Declaration { .. }
         | SubObjectPropertyOf { .. }
         | FunctionalObjectProperty { .. }
@@ -144,20 +172,18 @@ pub fn check_axiom_data_ranges<L, B>(
         | DifferentIndividuals { .. }
         | ObjectPropertyAssertion { .. }
         | NegativeObjectPropertyAssertion { .. }
-        | DataPropertyAssertion { .. }
-        | NegativeDataPropertyAssertion { .. }
         | AnnotationAssertion { .. }
         | SubAnnotationPropertyOf { .. }
         | AnnotationPropertyDomain { .. }
         | AnnotationPropertyRange { .. } => None,
-    }?;
-    Some(AxiomDataRangeViolation { axiom, violation })
+    }
 }
 
-fn check_class_ranges<L, B>(
-    profile: Profile,
-    roots: &[ClassExpression<L, B>],
-) -> Option<DataRangeViolation<'_, L>> {
+fn check_class_operands<'a, L, B, V>(
+    roots: &'a [ClassExpression<L, B>],
+    check_range: &impl Fn(&'a DataRange<L>) -> Option<V>,
+    check_literal: &impl Fn(&'a L) -> Option<V>,
+) -> Option<V> {
     use ClassExpression::*;
     let mut cursors = vec![roots.iter()];
     while let Some(cursor) = cursors.last_mut() {
@@ -182,15 +208,16 @@ fn check_class_ranges<L, B>(
             | DataMinCardinality { range, .. }
             | DataMaxCardinality { range, .. }
             | DataExactCardinality { range, .. } => {
-                if let Some(violation) = check_data_range(profile, range) {
+                if let Some(violation) = check_range(range) {
                     return Some(violation);
                 }
             }
-            Named(_)
-            | ObjectOneOf(_)
-            | ObjectHasValue { .. }
-            | ObjectHasSelf { .. }
-            | DataHasValue { .. } => {}
+            DataHasValue { value, .. } => {
+                if let Some(violation) = check_literal(value) {
+                    return Some(violation);
+                }
+            }
+            Named(_) | ObjectOneOf(_) | ObjectHasValue { .. } | ObjectHasSelf { .. } => {}
         }
     }
     None
