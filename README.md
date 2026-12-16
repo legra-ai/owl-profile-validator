@@ -131,3 +131,13 @@ other typed entity operands. The matching built-in role remains permitted.
 `check_reserved_ontology_iri` checks ontology and version IRIs, where reserved
 IRIs are excluded even for built-in terms. The namespace and role rules are
 defined in [OWL 2 Structural Specification §§2.4, 3.1 and 5.1–5.6](https://www.w3.org/TR/owl2-syntax/#IRIs).
+
+`check_annotation_property_declarations` checks OWL 2 DL declaration
+coverage for annotation properties in the supplied axiom closure. It handles
+annotation assertions, subproperties, domains, ranges, and nested axiom
+annotations. Built-in annotation properties have implicit declarations. The
+first missing property reports its axiom and, when applicable, its exact
+annotation. The work budget counts axiom visits in both passes and visits to
+nested annotations. Ontology-level annotations and other entity roles are
+outside this axiom-closure check. See
+[OWL 2 Structural Specification §5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL).
