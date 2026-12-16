@@ -42,8 +42,9 @@ pub fn check_reserved_ontology_iri(id: &OntologyId) -> Option<OntologyIriPositio
 /// rule for its role under OWL 2 Structural Specification §§5.1–5.6.
 /// Pass actual entity operands, whose roles are known from structural syntax.
 pub fn check_reserved_entity(entity: &Entity) -> Option<&Entity> {
-    (is_reserved(entity.iri().as_str()) && builtin_kind(entity) != Some(entity.kind()))
-        .then_some(entity)
+    (is_reserved(entity.iri().as_str())
+        && builtin_kind(entity.iri().as_str()) != Some(entity.kind()))
+    .then_some(entity)
 }
 
 /// Return the first axiom declaring an entity with a reserved IRI in the

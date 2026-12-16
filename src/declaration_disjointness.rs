@@ -1,7 +1,7 @@
 use std::collections::{HashMap, hash_map::Entry};
 
 use owl_structural_model::{
-    Axiom, BlankNodeId, BuiltInEntity, Entity, EntityKind, OwlDatatype, OwlLiteral,
+    Axiom, BlankNodeId, BuiltInEntity, EntityKind, OwlDatatype, OwlLiteral,
     ReservedAnnotationProperty, VocabularyTerm,
 };
 
@@ -52,14 +52,20 @@ fn family(kind: EntityKind) -> Option<TypingFamily> {
     }
 }
 
-pub(crate) fn builtin_kind(entity: &Entity) -> Option<EntityKind> {
-    let iri = entity.iri();
-    if let Some(builtin) = BuiltInEntity::from_iri(iri) {
+pub(crate) fn builtin_kind(iri: &str) -> Option<EntityKind> {
+    fn find<T: VocabularyTerm>(iri: &str) -> Option<T> {
+        T::catalog()
+            .iter()
+            .copied()
+            .find(|term| term.as_str() == iri)
+    }
+
+    if let Some(builtin) = find::<BuiltInEntity>(iri) {
         Some(builtin.entity_kind())
-    } else if OwlDatatype::from_iri(iri).is_some() {
+    } else if find::<OwlDatatype>(iri).is_some() {
         Some(EntityKind::Datatype)
     } else {
-        ReservedAnnotationProperty::from_iri(iri).map(|_| EntityKind::AnnotationProperty)
+        find::<ReservedAnnotationProperty>(iri).map(|_| EntityKind::AnnotationProperty)
     }
 }
 
@@ -85,7 +91,7 @@ pub fn check_declaration_disjointness<L, B>(
         let Some(typing_family) = family(kind) else {
             continue;
         };
-        if let Some(builtin_kind) = builtin_kind(entity)
+        if let Some(builtin_kind) = builtin_kind(entity.iri().as_str())
             && builtin_kind != kind
             && family(builtin_kind) == Some(typing_family)
         {

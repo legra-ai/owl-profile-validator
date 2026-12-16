@@ -66,15 +66,33 @@ fn find_property_usage<L, B>(
     }) {
         return found(EntityKind::ObjectProperty, object_iri(property));
     }
+    check_direct_data_properties(axiom, check_super_data_operand, |iri| {
+        found(EntityKind::DataProperty, iri)
+    })
+    .or_else(|| {
+        check_axiom_operands(
+            axiom,
+            |_| None,
+            |_| None,
+            |class| check_class_properties(class, found),
+        )
+    })
+}
+
+pub(crate) fn check_direct_data_properties<'a, L, B, V>(
+    axiom: &'a Axiom<L, B>,
+    check_super_data_operand: bool,
+    check: impl Fn(&'a str) -> Option<V>,
+) -> Option<V> {
     use Axiom::*;
-    let direct_data = match axiom {
+    match axiom {
         SubDataPropertyOf {
             sub_property,
             super_property,
             ..
-        } => found(EntityKind::DataProperty, sub_property.as_str()).or_else(|| {
+        } => check(sub_property.as_str()).or_else(|| {
             if check_super_data_operand {
-                found(EntityKind::DataProperty, super_property.as_str())
+                check(super_property.as_str())
             } else {
                 None
             }
@@ -83,59 +101,51 @@ fn find_property_usage<L, B>(
         | DataPropertyRange { property, .. }
         | FunctionalDataProperty { property, .. }
         | DataPropertyAssertion { property, .. }
-        | NegativeDataPropertyAssertion { property, .. } => {
-            found(EntityKind::DataProperty, property.as_str())
-        }
+        | NegativeDataPropertyAssertion { property, .. } => check(property.as_str()),
         EquivalentDataProperties { properties, .. } | DisjointDataProperties { properties, .. } => {
             properties
                 .iter()
-                .find_map(|property| found(EntityKind::DataProperty, property.as_str()))
+                .find_map(|property| check(property.as_str()))
         }
         HasKey { properties, .. } => properties
             .data_properties()
             .iter()
-            .find_map(|property| found(EntityKind::DataProperty, property.as_str())),
+            .find_map(|property| check(property.as_str())),
         _ => None,
-    };
-    direct_data.or_else(|| {
-        check_axiom_operands(
-            axiom,
-            |_| None,
-            |_| None,
-            |class| {
-                use ClassExpression::*;
-                match class {
-                    ObjectSomeValuesFrom { property, .. }
-                    | ObjectAllValuesFrom { property, .. }
-                    | ObjectHasValue { property, .. }
-                    | ObjectHasSelf { property, .. }
-                    | ObjectMinCardinality { property, .. }
-                    | ObjectMaxCardinality { property, .. }
-                    | ObjectExactCardinality { property, .. } => {
-                        found(EntityKind::ObjectProperty, object_iri(property))
-                    }
-                    DataSomeValuesFrom { properties, .. }
-                    | DataAllValuesFrom { properties, .. } => properties
-                        .iter()
-                        .find_map(|property| found(EntityKind::DataProperty, property.as_str())),
-                    DataMinCardinality { property, .. }
-                    | DataMaxCardinality { property, .. }
-                    | DataExactCardinality { property, .. }
-                    | DataHasValue { property, .. } => {
-                        found(EntityKind::DataProperty, property.as_str())
-                    }
-                    Named(_)
-                    | ObjectIntersectionOf(_)
-                    | ObjectUnionOf(_)
-                    | ObjectComplementOf(_)
-                    | ObjectOneOf(_) => None,
-                }
-            },
-        )
-    })
+    }
 }
 
-fn object_iri(property: &ObjectPropertyExpression) -> &str {
+pub(crate) fn check_class_properties<'a, L, B, V>(
+    class: &'a ClassExpression<L, B>,
+    check: impl Fn(EntityKind, &'a str) -> Option<V>,
+) -> Option<V> {
+    use ClassExpression::*;
+    match class {
+        ObjectSomeValuesFrom { property, .. }
+        | ObjectAllValuesFrom { property, .. }
+        | ObjectHasValue { property, .. }
+        | ObjectHasSelf { property, .. }
+        | ObjectMinCardinality { property, .. }
+        | ObjectMaxCardinality { property, .. }
+        | ObjectExactCardinality { property, .. } => {
+            check(EntityKind::ObjectProperty, object_iri(property))
+        }
+        DataSomeValuesFrom { properties, .. } | DataAllValuesFrom { properties, .. } => properties
+            .iter()
+            .find_map(|property| check(EntityKind::DataProperty, property.as_str())),
+        DataMinCardinality { property, .. }
+        | DataMaxCardinality { property, .. }
+        | DataExactCardinality { property, .. }
+        | DataHasValue { property, .. } => check(EntityKind::DataProperty, property.as_str()),
+        Named(_)
+        | ObjectIntersectionOf(_)
+        | ObjectUnionOf(_)
+        | ObjectComplementOf(_)
+        | ObjectOneOf(_) => None,
+    }
+}
+
+pub(crate) fn object_iri(property: &ObjectPropertyExpression) -> &str {
     match property {
         ObjectPropertyExpression::Named(iri) | ObjectPropertyExpression::InverseOf(iri) => {
             iri.as_str()
