@@ -63,3 +63,8 @@ the first offending range, including an invalid EL enumeration size. Use
 `check_axiom_data_ranges` to find those ranges throughout a complete axiom,
 including ranges inside nested class expressions.
 Literal validation and imports-closure constraints require separate checks.
+
+`check_assertion_individuals` identifies the first anonymous individual in a
+direct class, property, or identity assertion operand in EL or QL. It returns
+the exact operand and enclosing axiom. Axiom-form and nested class-expression
+rules are checked independently.
