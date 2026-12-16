@@ -10,18 +10,18 @@ permalink: /formats/
 The same ontology can be saved in several file formats. They do **not** all work
 the same way, and that causes a lot of confusion:
 
-- **Turtle** and **RDF/XML** are formats for *RDF graphs* (sets of
+- **Turtle**, **RDF/XML** and **JSON-LD** are formats for *RDF graphs* (sets of
   subject–predicate–object triples). An OWL axiom has to be **translated into
   triples** first, using the W3C
   [OWL 2 to RDF mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/). A tool
   reading the file has to put the triples back together into axioms.
-- **OWL functional syntax** writes **axioms directly**, one per line. No
+- **OWL functional syntax** and **OWL/XML** write **axioms directly**. No
   translation step is needed.
 
 So "is this a valid ontology?" means something different per format: a Turtle
 file can be perfectly valid RDF and still not describe a valid OWL ontology.
 
-## One ontology, three files
+## One ontology, five files
 
 Every format page shows the same small HR ontology:
 
@@ -33,11 +33,13 @@ Every format page shows the same small HR ontology:
 | --- | --- | --- |
 | [Turtle](turtle.md) | RDF triples | Data and simple vocabularies, reading by humans |
 | [RDF/XML](rdf-xml.md) | RDF triples | Exchange with older tools that only accept it |
+| [JSON-LD](json-ld.md) | RDF triples | Publishing data to web developers and APIs |
 | [OWL functional syntax](owl-functional.md) | OWL axioms | Ontologies whose logic matters: diffs, review, validation |
+| [OWL/XML](owl-xml.md) | OWL axioms | Exchange where XML infrastructure is mandated |
 
 ## Other formats
 
 [Manchester syntax](https://www.w3.org/TR/owl2-manchester-syntax/) (used by
-Protégé's editor) and [OWL/XML](https://www.w3.org/TR/owl2-xml-serialization/)
-also write axioms directly. Parsers for all of these exist in the
+Protégé's editor) also writes axioms directly, in a compact, English-like
+form. Parsers for all of these formats exist in the
 [related crates](../standards.md#related-projects).
