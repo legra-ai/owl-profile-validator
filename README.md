@@ -164,3 +164,13 @@ undirected edges. The check reports the first self-loop or cycle and meters
 axiom visits and component lookups. The separate limits on assertions per
 edge and on attachments from components to named individuals remain outside
 this checker.
+
+`check_anonymous_individual_graph` checks all three §11.2 graph clauses in
+a single traversal of the axiom closure and a component finalization pass.
+Parallel edges require distinct structural assertions. The checker compares
+unordered annotation sets iteratively and counts repeated equivalent axioms
+once. For an over-attached tree, it reports two distinct named-individual
+attachments for each member. Work includes source, annotation, component
+parent, and final vertex visits. Individual and literal equality use the
+supplied structural model. The separate anonymous-operand restrictions
+remain outside this graph check.
