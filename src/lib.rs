@@ -128,6 +128,15 @@ pub use literal::{
     check_ontology_annotation_literal_datatypes,
 };
 
+mod lexical_space;
+pub use lexical_space::{LexicalSpace, Undecided};
+
+mod literal_lexical;
+pub use literal_lexical::{
+    IllTypedAnnotationLiteral, IllTypedLiteral, UndecidedLiteral,
+    check_axiom_literal_lexical_forms, check_ontology_annotation_literal_lexical_forms,
+};
+
 mod property_usage;
 pub use property_usage::{
     RlPredefinedPropertyViolation, TopDataPropertyViolation, check_rl_predefined_properties,
