@@ -189,3 +189,10 @@ pub use anonymous_operands::{
     AnonymousOperandPosition, AnonymousOperandViolation, AnonymousOperandWorkLimit,
     check_dl_anonymous_operands,
 };
+
+mod annotation_anonymous;
+pub use annotation_anonymous::{
+    AnnotationAnonymousPosition, AnnotationAnonymousViolation,
+    OntologyAnnotationAnonymousViolation, check_annotation_anonymous_individuals,
+    check_ontology_annotation_anonymous_individuals,
+};
