@@ -85,14 +85,13 @@ The next axiom is requested only after the previous one has been processed,
 so a slow source is never flooded. If your axioms are already in a `Vec`, wrap
 them with `futures_util::stream::iter`.
 
+The anonymous-individual checks stream `ScopedAxiom`s instead — each axiom
+with the `DocumentId` of its ontology, one document after another — because
+blank-node IDs are local to each file. See
+[Individuals](checks/individuals.md#stream-scopedaxioms-one-document-after-another).
+
 Pick a budget that grows with the closure size; a few times the axiom count is
 a reasonable start. Each check documents what one unit of work counts.
-
-Closure checks are moving to this streaming form one group at a time; a check
-that still takes an in-memory slice says so on its page. The
-anonymous-individual checks take one `OntologyDocument` per ontology, because
-blank-node IDs are local to each file. See
-[Individuals](checks/individuals.md#pass-one-ontologydocument-per-ontology).
 
 ## Checking a whole profile
 

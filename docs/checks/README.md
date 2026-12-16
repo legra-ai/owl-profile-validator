@@ -7,8 +7,11 @@ permalink: /checks/
 
 # The checks
 
-Every check is a function named `check_…`. They are grouped here by topic. Each
-page explains the rule in plain words first, then lists the functions.
+Local checks are functions named `check_…` that judge one axiom. Global checks
+are types such as `EntityDeclarationCoverage` that implement `ClosureCheck` and
+stream the whole closure (see [Getting started](../getting-started.md)). They
+are grouped here by topic. Each page explains the rule in plain words first,
+then lists the checks.
 
 | Topic | What it is about | Scope |
 | --- | --- | --- |
