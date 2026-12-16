@@ -46,4 +46,4 @@ These are implementation targets; conformance is reported with test evidence.
 | [rdf-jsonld-codec](https://github.com/legra-ai/rdf-jsonld-codec) | JSON-LD |
 | [rdf-rdfa-codec](https://github.com/legra-ai/rdf-rdfa-codec) | RDFa |
 
-See the [OWL ecosystem map](https://github.com/legra-ai/owl-structural-model/blob/main/ECOSYSTEM.md).
+See the [OWL ecosystem map](https://legra-ai.github.io/owl-structural-model/ECOSYSTEM/).

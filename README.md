@@ -75,6 +75,6 @@ omits it.
 ## Related projects
 
 This library belongs to a family of RDF and OWL crates; see the
-[OWL ecosystem map](https://github.com/legra-ai/owl-structural-model/blob/main/ECOSYSTEM.md)
+[OWL ecosystem map](https://legra-ai.github.io/owl-structural-model/ECOSYSTEM/)
 and the list in [Standards and limits](docs/standards.md#related-projects).
 
