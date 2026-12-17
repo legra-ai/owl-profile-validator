@@ -113,7 +113,9 @@ impl<L, B> DatatypeDefinitions<L, B> {
     }
 }
 
-impl<L: Clone + Eq, B: Clone + Eq> ClosureCheck<Axiom<L, B>> for DatatypeDefinitions<L, B> {
+impl<L: Clone + Eq + Send + Sync, B: Clone + Eq + Send + Sync> ClosureCheck<Axiom<L, B>>
+    for DatatypeDefinitions<L, B>
+{
     type Violation = DatatypeDefinitionViolation;
     type Error = DatatypeDefinitionLimit;
 

@@ -69,7 +69,7 @@ impl PropertyHierarchyRegularity {
     }
 }
 
-impl<L, B> ClosureCheck<Axiom<L, B>> for PropertyHierarchyRegularity {
+impl<L: Send + Sync, B: Send + Sync> ClosureCheck<Axiom<L, B>> for PropertyHierarchyRegularity {
     type Violation = IrregularPropertyChain;
     type Error = PropertyHierarchyWorkLimit;
 

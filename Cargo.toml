@@ -20,4 +20,4 @@ rdf-structural-model = "0.7.32"
 
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false }
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }

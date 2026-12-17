@@ -76,7 +76,8 @@ impl<S: std::error::Error, C: std::error::Error> std::error::Error for ScanError
 /// time and never retains the items themselves.
 ///
 /// Every step is asynchronous: an implementation may consult a store or an
-/// index that has to reload evicted data before it can answer.
+/// index that has to reload evicted data before it can answer. Every future
+/// is `Send`, so a scan can be spawned on a multi-threaded executor.
 pub trait ClosureCheck<Item> {
     /// The owned evidence of the first violation.
     type Violation;
@@ -92,7 +93,7 @@ pub trait ClosureCheck<Item> {
         &mut self,
         position: AxiomPosition,
         item: &Item,
-    ) -> impl Future<Output = Result<(), Self::Error>>;
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
     /// True once further items cannot change the verdict.
     fn is_decided(&self) -> bool {
@@ -104,7 +105,7 @@ pub trait ClosureCheck<Item> {
     /// # Errors
     ///
     /// Returns the check's error when it cannot reach a verdict.
-    fn finish(self) -> impl Future<Output = Result<Option<Self::Violation>, Self::Error>>;
+    fn finish(self) -> impl Future<Output = Result<Option<Self::Violation>, Self::Error>> + Send;
 
     /// Pull the closure from `items` one item at a time and return the verdict.
     ///
@@ -115,10 +116,14 @@ pub trait ClosureCheck<Item> {
     fn scan<S, E>(
         mut self,
         items: S,
-    ) -> impl Future<Output = Result<Option<Self::Violation>, ScanError<E, Self::Error>>>
+    ) -> impl Future<Output = Result<Option<Self::Violation>, ScanError<E, Self::Error>>> + Send
     where
-        Self: Sized,
-        S: Stream<Item = Result<Item, E>>,
+        Self: Sized + Send,
+        Item: Send + Sync,
+        Self::Violation: Send,
+        Self::Error: Send,
+        E: Send,
+        S: Stream<Item = Result<Item, E>> + Send,
     {
         async move {
             let mut items = pin!(items);

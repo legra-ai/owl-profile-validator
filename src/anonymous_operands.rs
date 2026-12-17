@@ -1,14 +1,14 @@
-use std::cell::Cell;
-
 use owl_structural_model::{AnnotationValue, Axiom, ClassExpression, Individual};
 
 use crate::{
+    cooperative::Cooperation,
     declaration_index::AnnotationOrdinal,
-    individuals::check_direct_assertion_individuals,
+    individuals::direct_assertion_individuals,
     literal::find_annotation,
     ontology_document::{ScopedAnonymous, ScopedAxiom},
     operand_walk::{OperandVisitor, OperandWalk},
     scan::{AxiomPosition, ClosureCheck},
+    shared_cell::SharedCell,
 };
 
 /// The source position of a forbidden anonymous individual in its axiom.
@@ -78,7 +78,9 @@ impl<B> AnonymousOperands<B> {
     }
 }
 
-impl<L, B: Clone> ClosureCheck<ScopedAxiom<L, B>> for AnonymousOperands<B> {
+impl<L: Send + Sync + 'static, B: Clone + Send + Sync + 'static> ClosureCheck<ScopedAxiom<L, B>>
+    for AnonymousOperands<B>
+{
     type Violation = AnonymousOperandViolation<B>;
     type Error = AnonymousOperandWorkLimit;
 
@@ -88,7 +90,7 @@ impl<L, B: Clone> ClosureCheck<ScopedAxiom<L, B>> for AnonymousOperands<B> {
         scoped: &ScopedAxiom<L, B>,
     ) -> Result<(), Self::Error> {
         let limit = AnonymousOperandWorkLimit { limit: self.limit };
-        let remaining = Cell::new(self.remaining);
+        let remaining = SharedCell::new(self.remaining);
         let found = find_anonymous_operand(scoped.axiom(), &|| {
             let next = remaining.get().checked_sub(1).ok_or(limit)?;
             remaining.set(next);
@@ -146,14 +148,14 @@ async fn find_anonymous_operand<L, B: Clone>(
         let mut operands = NestedIndividuals { visit, check };
         return OperandWalk::new(&mut operands).axiom(axiom).await;
     }
-    if let Some(found) = check_direct_assertion_individuals(axiom, |operand| {
+    if let Some(found) = Cooperation::find_map(direct_assertion_individuals(axiom), |operand| {
         check(operand, AnonymousOperandPosition::Assertion)
     })
     .await
     {
         return Some(found);
     }
-    let ordinal = Cell::new(0);
+    let ordinal = SharedCell::new(0);
     find_annotation(axiom.annotations().as_slice(), |annotation| {
         if let Err(error) = visit() {
             return Some(Err(error));

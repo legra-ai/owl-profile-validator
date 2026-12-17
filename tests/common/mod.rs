@@ -9,10 +9,13 @@ use owl_profile_validator::{ClosureCheck, DocumentId, ScopedAxiom};
 use owl_structural_model::Axiom;
 
 /// Scan `items` in order as a stream that cannot fail.
-pub async fn scan<I: Clone, C: ClosureCheck<I>>(
-    check: C,
-    items: &[I],
-) -> Result<Option<C::Violation>, C::Error> {
+pub async fn scan<I, C>(check: C, items: &[I]) -> Result<Option<C::Violation>, C::Error>
+where
+    I: Clone + Send + Sync,
+    C: ClosureCheck<I> + Send,
+    C::Violation: Send,
+    C::Error: Send,
+{
     check
         .scan(stream::iter(items.iter().cloned().map(Ok::<_, Infallible>)))
         .await

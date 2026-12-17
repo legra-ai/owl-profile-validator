@@ -1,20 +1,19 @@
 //! Declaration coverage state of OWL 2 Structural Specification §5.8.1,
 //! indexed by the entity vocabulary of the closure.
 
-use std::{
-    cell::{Cell, RefCell},
-    collections::HashMap,
-};
+use std::collections::HashMap;
 
 use owl_structural_model::{AnnotationValue, Axiom, ClassExpression, DataRange, EntityKind};
 
 use crate::{
+    cooperative::Cooperation,
     declaration_disjointness::builtin_kind,
-    el::check_direct_object_properties,
+    el::direct_object_properties,
     literal::find_annotation,
     operand_walk::{OperandVisitor, OperandWalk, RangeVisit},
     property_usage::{check_direct_data_properties, object_iri},
     scan::AxiomPosition,
+    shared_cell::{SharedCell, SharedRefCell},
     vocabulary_iri::VocabularyIri,
 };
 
@@ -72,7 +71,7 @@ struct TermState {
 
 /// Caller-supplied visit allowance of a declaration coverage scan.
 struct Visits {
-    remaining: Cell<usize>,
+    remaining: SharedCell<usize>,
 }
 
 impl Visits {
@@ -98,7 +97,7 @@ impl DeclarationIndex {
     pub(crate) fn new(max_visits: usize) -> Self {
         Self {
             visits: Visits {
-                remaining: Cell::new(max_visits),
+                remaining: SharedCell::new(max_visits),
             },
             limit: max_visits,
             terms: HashMap::new(),
@@ -115,7 +114,7 @@ impl DeclarationIndex {
         &mut self,
         position: AxiomPosition,
         axiom: &Axiom<L, B>,
-        literal_datatype: Option<&dyn Fn(&L) -> &str>,
+        literal_datatype: Option<&(dyn Fn(&L) -> &str + Sync)>,
     ) -> Result<(), Exhausted> {
         self.visits.visit().map_err(|()| Exhausted)?;
         if let Axiom::Declaration { entity, .. } = axiom {
@@ -128,9 +127,9 @@ impl DeclarationIndex {
             state.first_use[slot] = None;
         }
         let uses = Uses {
-            index: RefCell::new(self),
+            index: SharedRefCell::new(self),
             position,
-            order: Cell::new(0),
+            order: SharedCell::new(0),
         };
         uses.axiom(axiom, literal_datatype).await
     }
@@ -177,9 +176,9 @@ impl DeclarationIndex {
 
 /// The term uses of one axiom, recorded in traversal order.
 struct Uses<'i> {
-    index: RefCell<&'i mut DeclarationIndex>,
+    index: SharedRefCell<&'i mut DeclarationIndex>,
     position: AxiomPosition,
-    order: Cell<u32>,
+    order: SharedCell<u32>,
 }
 
 impl Uses<'_> {
@@ -209,7 +208,7 @@ impl Uses<'_> {
     async fn axiom<L, B>(
         &self,
         axiom: &Axiom<L, B>,
-        literal_datatype: Option<&dyn Fn(&L) -> &str>,
+        literal_datatype: Option<&(dyn Fn(&L) -> &str + Sync)>,
     ) -> Result<(), Exhausted> {
         let annotation_property = EntityKind::AnnotationProperty;
         match axiom {
@@ -233,7 +232,7 @@ impl Uses<'_> {
         {
             return Err(exhausted);
         }
-        let ordinal = Cell::new(0);
+        let ordinal = SharedCell::new(0);
         match find_annotation(axiom.annotations().as_slice(), |annotation| {
             if let Some(exhausted) = self.visit() {
                 return Some(exhausted);
@@ -260,7 +259,7 @@ impl Uses<'_> {
     async fn logical_operands<L, B>(
         &self,
         axiom: &Axiom<L, B>,
-        literal_datatype: &dyn Fn(&L) -> &str,
+        literal_datatype: &(dyn Fn(&L) -> &str + Sync),
     ) -> Option<Exhausted> {
         let head = match axiom {
             Axiom::DisjointUnion { class, .. } => self.operand(EntityKind::Class, class.as_str()),
@@ -272,10 +271,11 @@ impl Uses<'_> {
         if head.is_some() {
             return head;
         }
-        if let Some(exhausted) = check_direct_object_properties(axiom, |property| {
-            self.operand(EntityKind::ObjectProperty, object_iri(property))
-        })
-        .await
+        if let Some(exhausted) =
+            Cooperation::find_map(direct_object_properties(axiom), |property| {
+                self.operand(EntityKind::ObjectProperty, object_iri(property))
+            })
+            .await
         {
             return Some(exhausted);
         }
@@ -297,7 +297,7 @@ impl Uses<'_> {
 /// Notes the terms used by the nested operands of one axiom.
 struct OperandUses<'u, 'i, 'd, L> {
     uses: &'u Uses<'i>,
-    literal_datatype: &'d dyn Fn(&L) -> &str,
+    literal_datatype: &'d (dyn Fn(&L) -> &str + Sync),
 }
 
 impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for OperandUses<'_, '_, '_, L> {

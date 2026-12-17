@@ -1,7 +1,8 @@
-use std::{cell::RefCell, collections::HashMap};
+use std::collections::HashMap;
 
 use owl_structural_model::{
-    Axiom, BuiltInEntity, ClassExpression, ObjectPropertyExpression, SubObjectPropertyExpression,
+    Axiom, BuiltInEntity, ClassExpression, DataRange, ObjectPropertyExpression,
+    SubObjectPropertyExpression,
 };
 
 use crate::{
@@ -10,6 +11,7 @@ use crate::{
     operand_walk::OperandWalk,
     property_hierarchy::{PropertyHierarchy, PropertyHierarchyWorkLimit, PropertyNode, WorkBudget},
     scan::{AxiomPosition, ClosureCheck},
+    shared_cell::SharedRefCell,
 };
 
 /// A position where OWL 2 DL §11.1 admits only simple object properties.
@@ -120,7 +122,9 @@ impl SimpleObjectProperties {
     }
 }
 
-impl<L, B> ClosureCheck<Axiom<L, B>> for SimpleObjectProperties {
+impl<L: Send + Sync + 'static, B: Send + Sync + 'static> ClosureCheck<Axiom<L, B>>
+    for SimpleObjectProperties
+{
     type Violation = NonSimplePropertyViolation;
     type Error = PropertyHierarchyWorkLimit;
 
@@ -142,7 +146,7 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for SimpleObjectProperties {
             self.mark_composite(node);
         }
         let counter = OccurrenceCounter::new(position);
-        let state = RefCell::new(self);
+        let state = SharedRefCell::new(self);
         restricted_operands(axiom, &|property, restricted| {
             state
                 .borrow_mut()
@@ -216,9 +220,9 @@ async fn restricted_operands<L, B>(
         }
         _ => {
             OperandWalk::new(&mut OperandClosures::new(
-                |class| restricted_class_operand(class, note),
-                |_| None::<()>,
-                |_| None,
+                |class: &ClassExpression<L, B>| restricted_class_operand(class, note),
+                |_: &DataRange<L>| None::<()>,
+                |_: &L| None,
             ))
             .axiom(axiom)
             .await;
