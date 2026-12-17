@@ -85,7 +85,9 @@ impl<L, B> ElChainRanges<L, B> {
     }
 }
 
-impl<L: Clone + Eq, B: Clone + Eq> ClosureCheck<Axiom<L, B>> for ElChainRanges<L, B> {
+impl<L: Clone + Eq + Send + Sync, B: Clone + Eq + Send + Sync> ClosureCheck<Axiom<L, B>>
+    for ElChainRanges<L, B>
+{
     type Violation = ElChainRangeViolation;
     type Error = ElChainRangeWorkLimit;
 

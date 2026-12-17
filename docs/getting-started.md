@@ -70,7 +70,9 @@ use futures_core::Stream;
 use owl_profile_validator::{ClosureCheck, EntityDeclarationCoverage, ScanError};
 use owl_structural_model::Axiom;
 
-async fn declarations<E: std::fmt::Display>(closure: impl Stream<Item = Result<Axiom, E>>) {
+async fn declarations<E: std::fmt::Display + Send>(
+    closure: impl Stream<Item = Result<Axiom, E>> + Send,
+) {
     match EntityDeclarationCoverage::new(1_000_000).scan(closure).await {
         Ok(None) => println!("every used entity is declared"),
         Ok(Some(missing)) => println!("undeclared entity: {missing:?}"),
@@ -91,6 +93,12 @@ async fn declarations<E: std::fmt::Display>(closure: impl Stream<Item = Result<A
 The next axiom is requested only after the previous one has been processed,
 so a slow source is never flooded. If your axioms are already in a `Vec`, wrap
 them with `futures_util::stream::iter`.
+
+Every future a `ClosureCheck` returns (`observe`, `finish`, `scan`) is `Send`,
+so a scan can be handed to `tokio::spawn` or any multi-threaded executor. The
+stream, its error type, the check and the axiom's literal and blank-node types
+must be `Send` (and the axiom `Sync`) for that to compile; the built-in checks
+also need those types to be `'static`.
 
 The anonymous-individual checks stream `ScopedAxiom`s instead — each axiom
 with the `DocumentId` of its ontology, one document after another — because

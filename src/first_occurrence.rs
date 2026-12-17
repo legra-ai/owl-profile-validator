@@ -1,8 +1,8 @@
 //! The first occurrence of each vocabulary term in a scanned closure.
 
-use std::{cell::Cell, collections::HashMap};
+use std::collections::HashMap;
 
-use crate::{scan::AxiomPosition, vocabulary_iri::VocabularyIri};
+use crate::{scan::AxiomPosition, shared_cell::SharedCell, vocabulary_iri::VocabularyIri};
 
 /// An occurrence in stream order: the axiom position, then the traversal
 /// order of operands within the axiom.
@@ -15,14 +15,14 @@ pub(crate) struct Occurrence {
 /// Numbers the occurrences inside one axiom in traversal order.
 pub(crate) struct OccurrenceCounter {
     position: AxiomPosition,
-    next: Cell<u32>,
+    next: SharedCell<u32>,
 }
 
 impl OccurrenceCounter {
     pub(crate) fn new(position: AxiomPosition) -> Self {
         Self {
             position,
-            next: Cell::new(0),
+            next: SharedCell::new(0),
         }
     }
 

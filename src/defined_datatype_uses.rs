@@ -1,6 +1,4 @@
-use std::cell::RefCell;
-
-use owl_structural_model::{Axiom, DataRange, OwlLiteral};
+use owl_structural_model::{Axiom, ClassExpression, DataRange, OwlLiteral};
 
 use crate::{
     DatatypeDefinitionLimit,
@@ -9,6 +7,7 @@ use crate::{
     operand_closures::OperandClosures,
     operand_walk::OperandWalk,
     scan::{AxiomPosition, ClosureCheck},
+    shared_cell::SharedRefCell,
     vocabulary_iri::VocabularyIri,
 };
 
@@ -64,7 +63,7 @@ impl DefinedDatatypeUses {
     }
 }
 
-impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DefinedDatatypeUses {
+impl<B: Send + Sync + 'static> ClosureCheck<Axiom<OwlLiteral, B>> for DefinedDatatypeUses {
     type Violation = DefinedDatatypeUse;
     type Error = DatatypeDefinitionLimit;
 
@@ -82,12 +81,12 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DefinedDatatypeUses {
             self.definitions
                 .record(datatype.as_str(), counter.next(), ());
         }
-        let state = RefCell::new(self);
+        let state = SharedRefCell::new(self);
         let note = |datatype: &str, operand| {
             state.borrow_mut().note(datatype, counter.next(), operand);
             None::<()>
         };
-        let note_literal = |literal| {
+        let note_literal = |literal: &OwlLiteral| {
             note(
                 owl_literal_datatype(literal),
                 DefinedDatatypeOperand::Literal,
@@ -100,7 +99,7 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DefinedDatatypeUses {
             _ => None,
         };
         OperandWalk::new(&mut OperandClosures::new(
-            |_| None,
+            |_: &ClassExpression<OwlLiteral, B>| None,
             note_restriction,
             note_literal,
         ))

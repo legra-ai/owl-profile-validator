@@ -62,7 +62,9 @@ impl AnnotationPropertyDeclarationCoverage {
     }
 }
 
-impl<L, B> ClosureCheck<Axiom<L, B>> for AnnotationPropertyDeclarationCoverage {
+impl<L: Send + Sync + 'static, B: Send + Sync + 'static> ClosureCheck<Axiom<L, B>>
+    for AnnotationPropertyDeclarationCoverage
+{
     type Violation = MissingAnnotationPropertyDeclaration;
     type Error = AnnotationDeclarationWorkLimit;
 
@@ -158,7 +160,9 @@ impl<F> EntityDeclarationCoverage<F> {
     }
 }
 
-impl<L, B, F: Fn(&L) -> &str> ClosureCheck<Axiom<L, B>> for EntityDeclarationCoverage<F> {
+impl<L: Send + Sync + 'static, B: Send + Sync + 'static, F: Fn(&L) -> &str + Send + Sync>
+    ClosureCheck<Axiom<L, B>> for EntityDeclarationCoverage<F>
+{
     type Violation = MissingEntityDeclaration;
     type Error = EntityDeclarationWorkLimit;
 

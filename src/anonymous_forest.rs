@@ -87,7 +87,9 @@ impl<B> AnonymousIndividualForest<B> {
     }
 }
 
-impl<L, B: Clone + Eq + Hash> ClosureCheck<ScopedAxiom<L, B>> for AnonymousIndividualForest<B> {
+impl<L: Send + Sync, B: Clone + Eq + Hash + Send + Sync> ClosureCheck<ScopedAxiom<L, B>>
+    for AnonymousIndividualForest<B>
+{
     type Violation = AnonymousForestViolation;
     type Error = DocumentScanError<AnonymousForestWorkLimit>;
 

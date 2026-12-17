@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use futures_util::stream::{self, StreamExt};
 use iri_rfc3987::Iri;
 use owl_profile_validator::{
@@ -18,9 +20,9 @@ struct SourceFailed;
 
 #[tokio::test]
 async fn stops_pulling_once_the_verdict_is_decided() {
-    let pulled = std::cell::Cell::new(0);
+    let pulled = AtomicUsize::new(0);
     let axioms = stream::iter(0..).map(|index| {
-        pulled.set(pulled.get() + 1);
+        pulled.fetch_add(1, Ordering::Relaxed);
         assert!(index < 2, "pulled past the decided verdict");
         Ok::<_, SourceFailed>(reserved())
     });
@@ -30,7 +32,7 @@ async fn stops_pulling_once_the_verdict_is_decided() {
         .unwrap()
         .unwrap();
     assert_eq!(violation.position, AxiomPosition::FIRST);
-    assert_eq!(pulled.get(), 1);
+    assert_eq!(pulled.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]

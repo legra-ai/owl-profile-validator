@@ -77,7 +77,7 @@ impl ReservedDeclarations {
     }
 }
 
-impl<L, B> ClosureCheck<Axiom<L, B>> for ReservedDeclarations {
+impl<L: Send + Sync, B: Send + Sync> ClosureCheck<Axiom<L, B>> for ReservedDeclarations {
     type Violation = ReservedDeclaration;
     type Error = DeclarationLimit;
 

@@ -192,6 +192,7 @@ mod cooperative;
 mod operand_closures;
 mod operand_walk;
 mod scan;
+mod shared_cell;
 pub use scan::{AxiomPosition, ClosureCheck, ScanError};
 
 mod vocabulary_iri;

@@ -165,7 +165,7 @@ impl DeclarationDisjointness {
     }
 }
 
-impl<L, B> ClosureCheck<Axiom<L, B>> for DeclarationDisjointness {
+impl<L: Send + Sync, B: Send + Sync> ClosureCheck<Axiom<L, B>> for DeclarationDisjointness {
     type Violation = DeclarationConflict;
     type Error = DeclarationLimit;
 

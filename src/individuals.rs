@@ -23,7 +23,7 @@ pub async fn check_assertion_individuals<L, B>(
     if profile == Profile::Rl {
         return None;
     }
-    let individual = check_direct_assertion_individuals(axiom, |individual| {
+    let individual = Cooperation::find_map(direct_assertion_individuals(axiom), |individual| {
         matches!(individual, Individual::Anonymous(_)).then_some(individual)
     })
     .await?;
@@ -34,24 +34,27 @@ pub async fn check_assertion_individuals<L, B>(
     })
 }
 
-/// Visit the direct individual operands of an assertion in source order,
-/// yielding cooperatively.
-pub(crate) async fn check_direct_assertion_individuals<'a, L, B, V>(
-    axiom: &'a Axiom<L, B>,
-    check: impl FnMut(&'a Individual<B>) -> Option<V>,
-) -> Option<V> {
+/// The direct individual operands of an assertion in source order.
+///
+/// A caller walks them with [`Cooperation::find_map`] so a wide axiom yields
+/// to the executor.
+pub(crate) fn direct_assertion_individuals<L, B>(
+    axiom: &Axiom<L, B>,
+) -> impl Iterator<Item = &Individual<B>> {
     use Axiom::*;
-    let operands: &[&Individual<B>] = match axiom {
-        ClassAssertion { individual, .. } => &[individual],
+    let (many, single): (&[Individual<B>], [Option<&Individual<B>>; 2]) = match axiom {
+        ClassAssertion { individual, .. } => (&[], [Some(individual), None]),
         ObjectPropertyAssertion { source, target, .. }
-        | NegativeObjectPropertyAssertion { source, target, .. } => &[source, target],
+        | NegativeObjectPropertyAssertion { source, target, .. } => {
+            (&[], [Some(source), Some(target)])
+        }
         DataPropertyAssertion { source, .. } | NegativeDataPropertyAssertion { source, .. } => {
-            &[source]
+            (&[], [Some(source), None])
         }
         SameIndividual { individuals, .. } | DifferentIndividuals { individuals, .. } => {
-            return Cooperation::find_map(individuals.iter(), check).await;
+            (individuals.as_slice(), [None, None])
         }
-        _ => return None,
+        _ => (&[], [None, None]),
     };
-    Cooperation::find_map(operands.iter().copied(), check).await
+    many.iter().chain(single.into_iter().flatten())
 }

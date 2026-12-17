@@ -146,19 +146,26 @@ pub(crate) async fn find_axiom_object_property<L, B>(
     axiom: &Axiom<L, B>,
     predicate: impl Fn(&&ObjectPropertyExpression) -> bool,
 ) -> Option<&ObjectPropertyExpression> {
-    check_direct_object_properties(axiom, |property| predicate(&property).then_some(property)).await
+    Cooperation::find_map(direct_object_properties(axiom), |property| {
+        predicate(&property).then_some(property)
+    })
+    .await
 }
 
-/// Visit the direct object property operands of `axiom` in source order,
-/// yielding cooperatively.
-pub(crate) async fn check_direct_object_properties<'a, L, B, V>(
-    axiom: &'a Axiom<L, B>,
-    check: impl FnMut(&'a ObjectPropertyExpression) -> Option<V>,
-) -> Option<V> {
+/// The direct object property operands of `axiom` in source order.
+///
+/// Includes chain members and key properties. A caller walks them with
+/// [`Cooperation::find_map`] so a wide axiom yields to the executor.
+pub(crate) fn direct_object_properties<L, B>(
+    axiom: &Axiom<L, B>,
+) -> impl Iterator<Item = &ObjectPropertyExpression> {
     use Axiom::*;
     use owl_structural_model::SubObjectPropertyExpression;
 
-    let operands = match axiom {
+    let (operands, last): (
+        &[ObjectPropertyExpression],
+        Option<&ObjectPropertyExpression>,
+    ) = match axiom {
         SubObjectPropertyOf {
             sub_property,
             super_property,
@@ -168,8 +175,7 @@ pub(crate) async fn check_direct_object_properties<'a, L, B, V>(
                 SubObjectPropertyExpression::Property(property) => std::slice::from_ref(property),
                 SubObjectPropertyExpression::Chain(chain) => chain.as_slice(),
             };
-            return Cooperation::find_map(sub.iter().chain(std::iter::once(super_property)), check)
-                .await;
+            (sub, Some(super_property))
         }
         FunctionalObjectProperty { property, .. }
         | InverseFunctionalObjectProperty { property, .. }
@@ -181,14 +187,16 @@ pub(crate) async fn check_direct_object_properties<'a, L, B, V>(
         | ObjectPropertyDomain { property, .. }
         | ObjectPropertyRange { property, .. }
         | ObjectPropertyAssertion { property, .. }
-        | NegativeObjectPropertyAssertion { property, .. } => std::slice::from_ref(property),
+        | NegativeObjectPropertyAssertion { property, .. } => {
+            (std::slice::from_ref(property), None)
+        }
         EquivalentObjectProperties { properties, .. }
-        | DisjointObjectProperties { properties, .. } => properties.as_slice(),
-        InverseObjectProperties { properties, .. } => properties.as_slice(),
-        HasKey { properties, .. } => properties.object_properties(),
-        _ => return None,
+        | DisjointObjectProperties { properties, .. } => (properties.as_slice(), None),
+        InverseObjectProperties { properties, .. } => (properties.as_slice(), None),
+        HasKey { properties, .. } => (properties.object_properties(), None),
+        _ => (&[], None),
     };
-    Cooperation::find_map(operands.iter(), check).await
+    operands.iter().chain(last)
 }
 
 fn is_inverse(expression: &&ObjectPropertyExpression) -> bool {

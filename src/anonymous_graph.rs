@@ -104,8 +104,8 @@ impl<L, B> AnonymousIndividualGraph<L, B> {
 
 type GraphError = DocumentScanError<AnonymousGraphWorkLimit>;
 
-impl<L: Clone + Eq + Hash, B: Clone + Eq + Hash> ClosureCheck<ScopedAxiom<L, B>>
-    for AnonymousIndividualGraph<L, B>
+impl<L: Clone + Eq + Hash + Send + Sync, B: Clone + Eq + Hash + Send + Sync>
+    ClosureCheck<ScopedAxiom<L, B>> for AnonymousIndividualGraph<L, B>
 {
     type Violation = AnonymousGraphViolation<B>;
     type Error = GraphError;

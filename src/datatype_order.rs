@@ -73,7 +73,7 @@ impl DatatypeDefinitionOrder {
     }
 }
 
-impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeDefinitionOrder {
+impl<B: Send + Sync> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeDefinitionOrder {
     type Violation = DatatypeDefinitionCycle;
     type Error = DatatypeOrderWorkLimit;
 

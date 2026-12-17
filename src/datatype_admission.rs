@@ -2,9 +2,11 @@
 //! each datatype occurring in the axiom closure is `rdfs:Literal`, a member
 //! of the OWL 2 datatype map, or defined by a datatype definition axiom.
 
-use std::{cell::RefCell, collections::HashSet};
+use std::collections::HashSet;
 
-use owl_structural_model::{AnnotationValue, Axiom, DataRange, EntityKind, OwlLiteral};
+use owl_structural_model::{
+    AnnotationValue, Axiom, ClassExpression, DataRange, EntityKind, OwlLiteral,
+};
 
 use crate::{
     LexicalSpace,
@@ -13,6 +15,7 @@ use crate::{
     operand_closures::OperandClosures,
     operand_walk::OperandWalk,
     scan::{AxiomPosition, ClosureCheck},
+    shared_cell::SharedRefCell,
     vocabulary_iri::VocabularyIri,
 };
 
@@ -102,7 +105,7 @@ impl DatatypeAdmission {
     }
 }
 
-impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAdmission {
+impl<B: Send + Sync + 'static> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAdmission {
     type Violation = UndefinedDatatype;
     type Error = DatatypeAdmissionWorkLimit;
 
@@ -117,7 +120,7 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAdmission {
                 .insert(VocabularyIri::copied(datatype.as_str()));
         }
         let counter = OccurrenceCounter::new(position);
-        let state = RefCell::new(self);
+        let state = SharedRefCell::new(self);
         let note = |datatype: &str| state.borrow_mut().note(datatype, &counter).err();
         if let Axiom::Declaration { entity, .. } = axiom
             && entity.kind() == EntityKind::Datatype
@@ -125,14 +128,18 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAdmission {
         {
             return Err(limit);
         }
-        let note_literal = |literal| note(owl_literal_datatype(literal));
+        let note_literal = |literal: &OwlLiteral| note(owl_literal_datatype(literal));
         let note_range = |range: &DataRange| match range {
             DataRange::Datatype(iri) | DataRange::DatatypeRestriction { datatype: iri, .. } => {
                 note(iri.as_str())
             }
             _ => None,
         };
-        let mut operands = OperandClosures::new(|_| None, note_range, note_literal);
+        let mut operands = OperandClosures::new(
+            |_: &ClassExpression<OwlLiteral, B>| None,
+            note_range,
+            note_literal,
+        );
         if let Some(limit) = OperandWalk::new(&mut operands).axiom(axiom).await {
             return Err(limit);
         }
