@@ -138,20 +138,22 @@ pub struct ElAxiomObjectPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 pub async fn check_el_axiom_object_properties<L, B>(
     axiom: &Axiom<L, B>,
 ) -> Option<ElAxiomObjectPropertyViolation<'_, L, B>> {
-    let property = find_axiom_object_property(axiom, is_inverse)?;
+    let property = find_axiom_object_property(axiom, is_inverse).await?;
     Some(ElAxiomObjectPropertyViolation { axiom, property })
 }
 
-pub(crate) fn find_axiom_object_property<L, B>(
+pub(crate) async fn find_axiom_object_property<L, B>(
     axiom: &Axiom<L, B>,
     predicate: impl Fn(&&ObjectPropertyExpression) -> bool,
 ) -> Option<&ObjectPropertyExpression> {
-    check_direct_object_properties(axiom, |property| predicate(&property).then_some(property))
+    check_direct_object_properties(axiom, |property| predicate(&property).then_some(property)).await
 }
 
-pub(crate) fn check_direct_object_properties<'a, L, B, V>(
+/// Visit the direct object property operands of `axiom` in source order,
+/// yielding cooperatively.
+pub(crate) async fn check_direct_object_properties<'a, L, B, V>(
     axiom: &'a Axiom<L, B>,
-    check: impl Fn(&'a ObjectPropertyExpression) -> Option<V>,
+    check: impl FnMut(&'a ObjectPropertyExpression) -> Option<V>,
 ) -> Option<V> {
     use Axiom::*;
     use owl_structural_model::SubObjectPropertyExpression;
@@ -166,10 +168,8 @@ pub(crate) fn check_direct_object_properties<'a, L, B, V>(
                 SubObjectPropertyExpression::Property(property) => std::slice::from_ref(property),
                 SubObjectPropertyExpression::Chain(chain) => chain.as_slice(),
             };
-            return sub
-                .iter()
-                .chain(std::iter::once(super_property))
-                .find_map(check);
+            return Cooperation::find_map(sub.iter().chain(std::iter::once(super_property)), check)
+                .await;
         }
         FunctionalObjectProperty { property, .. }
         | InverseFunctionalObjectProperty { property, .. }
@@ -188,7 +188,7 @@ pub(crate) fn check_direct_object_properties<'a, L, B, V>(
         HasKey { properties, .. } => properties.object_properties(),
         _ => return None,
     };
-    operands.iter().find_map(check)
+    Cooperation::find_map(operands.iter(), check).await
 }
 
 fn is_inverse(expression: &&ObjectPropertyExpression) -> bool {

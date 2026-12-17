@@ -5,8 +5,9 @@ use owl_structural_model::{
 };
 
 use crate::{
-    data_range::check_axiom_operands,
     first_occurrence::{Occurrence, OccurrenceCounter},
+    operand_closures::OperandClosures,
+    operand_walk::OperandWalk,
     property_hierarchy::{PropertyHierarchy, PropertyHierarchyWorkLimit, PropertyNode, WorkBudget},
     scan::{AxiomPosition, ClosureCheck},
 };
@@ -146,7 +147,8 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for SimpleObjectProperties {
             state
                 .borrow_mut()
                 .restrict(counter.next(), property, restricted);
-        });
+        })
+        .await;
         Ok(())
     }
 
@@ -187,7 +189,7 @@ fn is_top_or_bottom(property: &ObjectPropertyExpression) -> bool {
 
 /// Every property expression of `axiom` in a position restricted to simple
 /// properties.
-fn restricted_operands<L, B>(
+async fn restricted_operands<L, B>(
     axiom: &Axiom<L, B>,
     note: &impl Fn(&ObjectPropertyExpression, SimplePropertyPosition),
 ) {
@@ -213,12 +215,13 @@ fn restricted_operands<L, B>(
             (properties.as_slice(), Position::DisjointObjectProperties)
         }
         _ => {
-            check_axiom_operands(
-                axiom,
+            OperandWalk::new(&mut OperandClosures::new(
+                |class| restricted_class_operand(class, note),
                 |_| None::<()>,
                 |_| None,
-                |class| restricted_class_operand(class, note),
-            );
+            ))
+            .axiom(axiom)
+            .await;
             return;
         }
     };

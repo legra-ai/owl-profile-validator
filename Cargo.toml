@@ -13,6 +13,7 @@ include = ["/src", "/tests", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICEN
 
 [dependencies]
 futures-core = "0.3"
+iri-rfc3987 = "0.3.22"
 owl-structural-model = "2.3.29"
 rdf-reasoning = "2.23.13"
 rdf-structural-model = "0.7.32"
@@ -20,4 +21,3 @@ rdf-structural-model = "0.7.32"
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["macros", "rt"] }
-iri-rfc3987 = "0.3.22"

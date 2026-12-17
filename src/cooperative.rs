@@ -33,6 +33,22 @@ impl Cooperation {
         }
     }
 
+    /// The first `Some` of `check` over `items`, yielding every
+    /// [`Self::UNITS_PER_YIELD`] items.
+    pub(crate) async fn find_map<I: IntoIterator, V>(
+        items: I,
+        mut check: impl FnMut(I::Item) -> Option<V>,
+    ) -> Option<V> {
+        let mut cooperation = Self::new();
+        for item in items {
+            if let Some(found) = check(item) {
+                return Some(found);
+            }
+            cooperation.tick().await;
+        }
+        None
+    }
+
     /// Return `Pending` once after waking the current task.
     async fn yield_now() {
         let mut yielded = false;

@@ -4,9 +4,10 @@ use owl_structural_model::{Axiom, DataRange, OwlLiteral};
 
 use crate::{
     DatatypeDefinitionLimit,
-    data_range::check_axiom_operands,
     first_occurrence::{FirstOccurrences, Occurrence, OccurrenceCounter},
-    literal::{check_annotation_literals, check_range_operands, owl_literal_datatype},
+    literal::{check_annotation_literals, owl_literal_datatype},
+    operand_closures::OperandClosures,
+    operand_walk::OperandWalk,
     scan::{AxiomPosition, ClosureCheck},
     vocabulary_iri::VocabularyIri,
 };
@@ -98,15 +99,17 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DefinedDatatypeUses {
             }
             _ => None,
         };
-        check_axiom_operands(
-            axiom,
-            |range| check_range_operands(range, &note_restriction, &note_literal),
-            note_literal,
+        OperandWalk::new(&mut OperandClosures::new(
             |_| None,
-        );
+            note_restriction,
+            note_literal,
+        ))
+        .axiom(axiom)
+        .await;
         check_annotation_literals(axiom.annotations().as_slice(), |_, literal| {
             note_literal(literal)
-        });
+        })
+        .await;
         Ok(())
     }
 

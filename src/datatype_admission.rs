@@ -8,9 +8,10 @@ use owl_structural_model::{AnnotationValue, Axiom, DataRange, EntityKind, OwlLit
 
 use crate::{
     LexicalSpace,
-    data_range::check_axiom_operands,
     first_occurrence::{FirstOccurrences, OccurrenceCounter},
-    literal::{check_range_operands, find_annotation, owl_literal_datatype},
+    literal::{find_annotation, owl_literal_datatype},
+    operand_closures::OperandClosures,
+    operand_walk::OperandWalk,
     scan::{AxiomPosition, ClosureCheck},
     vocabulary_iri::VocabularyIri,
 };
@@ -118,42 +119,31 @@ impl<B> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAdmission {
         let counter = OccurrenceCounter::new(position);
         let state = RefCell::new(self);
         let note = |datatype: &str| state.borrow_mut().note(datatype, &counter).err();
-        let found = match axiom {
-            Axiom::Declaration { entity, .. } if entity.kind() == EntityKind::Datatype => {
-                note(entity.iri().as_str())
+        if let Axiom::Declaration { entity, .. } = axiom
+            && entity.kind() == EntityKind::Datatype
+            && let Some(limit) = note(entity.iri().as_str())
+        {
+            return Err(limit);
+        }
+        let note_literal = |literal| note(owl_literal_datatype(literal));
+        let note_range = |range: &DataRange| match range {
+            DataRange::Datatype(iri) | DataRange::DatatypeRestriction { datatype: iri, .. } => {
+                note(iri.as_str())
             }
             _ => None,
+        };
+        let mut operands = OperandClosures::new(|_| None, note_range, note_literal);
+        if let Some(limit) = OperandWalk::new(&mut operands).axiom(axiom).await {
+            return Err(limit);
         }
-        .or_else(|| {
-            let note_literal = |literal| note(owl_literal_datatype(literal));
-            check_axiom_operands(
-                axiom,
-                |range| {
-                    check_range_operands(
-                        range,
-                        &|range| match range {
-                            DataRange::Datatype(iri)
-                            | DataRange::DatatypeRestriction { datatype: iri, .. } => {
-                                note(iri.as_str())
-                            }
-                            _ => None,
-                        },
-                        &note_literal,
-                    )
-                },
-                note_literal,
-                |_| None,
-            )
-        })
-        .or_else(|| {
-            find_annotation(
-                axiom.annotations().as_slice(),
-                |annotation| match annotation.value() {
-                    AnnotationValue::Literal(literal) => note(owl_literal_datatype(literal)),
-                    _ => None,
-                },
-            )
-        });
+        let found = find_annotation(
+            axiom.annotations().as_slice(),
+            |annotation| match annotation.value() {
+                AnnotationValue::Literal(literal) => note(owl_literal_datatype(literal)),
+                _ => None,
+            },
+        )
+        .await;
         found.map_or(Ok(()), Err)
     }
 

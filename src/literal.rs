@@ -1,9 +1,9 @@
-use owl_structural_model::{
-    Annotation, AnnotationValue, Axiom, BlankNodeId, DataRange, OwlLiteral,
-};
+use owl_structural_model::{Annotation, AnnotationValue, Axiom, BlankNodeId, OwlLiteral};
 
-use crate::Profile;
-use crate::data_range::{admits_datatype, check_axiom_operands};
+use crate::{
+    Profile, cooperative::Cooperation, data_range::admits_datatype,
+    operand_closures::OperandClosures, operand_walk::OperandWalk,
+};
 
 /// An unsupported literal datatype, with the original literal and axiom.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,12 +31,8 @@ pub async fn check_axiom_literal_datatypes<B>(
             literal,
         })
     };
-    if let Some(violation) = check_axiom_operands(
-        axiom,
-        |range| check_range_operands(range, &|_| None, &check),
-        check,
-        |_| None,
-    ) {
+    let mut operands = OperandClosures::new(|_| None, |_| None, check);
+    if let Some(violation) = OperandWalk::new(&mut operands).axiom(axiom).await {
         return Some(violation);
     }
     check_ontology_annotation_literal_datatypes(profile, axiom.annotations().as_slice())
@@ -70,9 +66,10 @@ pub async fn check_ontology_annotation_literal_datatypes<B>(
             literal,
         })
     })
+    .await
 }
 
-pub(crate) fn check_annotation_literals<'a, B, V>(
+pub(crate) async fn check_annotation_literals<'a, B, V>(
     annotations: &'a [Annotation<OwlLiteral, B>],
     check: impl Fn(&'a Annotation<OwlLiteral, B>, &'a OwlLiteral) -> Option<V>,
 ) -> Option<V> {
@@ -80,12 +77,16 @@ pub(crate) fn check_annotation_literals<'a, B, V>(
         AnnotationValue::Literal(literal) => check(annotation, literal),
         _ => None,
     })
+    .await
 }
 
-pub(crate) fn find_annotation<'a, L, B, V>(
+/// Visit `annotations` and their nested annotations depth first, each
+/// annotation before its own annotations, yielding cooperatively.
+pub(crate) async fn find_annotation<'a, L, B, V>(
     annotations: &'a [Annotation<L, B>],
     mut check: impl FnMut(&'a Annotation<L, B>) -> Option<V>,
 ) -> Option<V> {
+    let mut cooperation = Cooperation::new();
     let mut cursors = vec![annotations.iter()];
     while let Some(cursor) = cursors.last_mut() {
         let Some(annotation) = cursor.next() else {
@@ -98,6 +99,7 @@ pub(crate) fn find_annotation<'a, L, B, V>(
         if !annotation.annotations().is_empty() {
             cursors.push(annotation.annotations().as_slice().iter());
         }
+        cooperation.tick().await;
     }
     None
 }
@@ -113,40 +115,4 @@ pub(crate) fn owl_literal_datatype(literal: &OwlLiteral) -> &str {
     } else {
         datatype
     }
-}
-
-pub(crate) fn check_range_operands<'a, L, V>(
-    root: &'a DataRange<L>,
-    check_range: &impl Fn(&'a DataRange<L>) -> Option<V>,
-    check: &impl Fn(&'a L) -> Option<V>,
-) -> Option<V> {
-    let mut cursors = vec![std::slice::from_ref(root).iter()];
-    while let Some(cursor) = cursors.last_mut() {
-        let Some(range) = cursor.next() else {
-            cursors.pop();
-            continue;
-        };
-        if let Some(violation) = check_range(range) {
-            return Some(violation);
-        }
-        let violation = match range {
-            DataRange::Datatype(_) => None,
-            DataRange::DataIntersectionOf(operands) | DataRange::DataUnionOf(operands) => {
-                cursors.push(operands.iter());
-                None
-            }
-            DataRange::DataComplementOf(operand) => {
-                cursors.push(std::slice::from_ref(operand.as_ref()).iter());
-                None
-            }
-            DataRange::DataOneOf(values) => values.iter().find_map(check),
-            DataRange::DatatypeRestriction { restrictions, .. } => {
-                restrictions.iter().find_map(|facet| check(facet.value()))
-            }
-        };
-        if violation.is_some() {
-            return violation;
-        }
-    }
-    None
 }

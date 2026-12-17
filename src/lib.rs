@@ -189,6 +189,8 @@ pub use declaration_index::AnnotationOrdinal;
 mod first_occurrence;
 
 mod cooperative;
+mod operand_closures;
+mod operand_walk;
 mod scan;
 pub use scan::{AxiomPosition, ClosureCheck, ScanError};
 
