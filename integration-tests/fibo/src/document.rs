@@ -9,8 +9,7 @@ use iri_rfc3987::Iri;
 use owl_profile_validator::DocumentId;
 use rdf_structural_model::Triple;
 use rdf_xml_codec::{Config, RdfXmlReader};
-
-use crate::dtd::ExpandedDocument;
+use tokio::{fs::File, io::BufReader};
 
 /// A local ontology document and its position in the closure.
 #[derive(Debug, Clone)]
@@ -32,8 +31,6 @@ pub struct ParseFailure {
 #[derive(Debug, Clone, Copy)]
 pub struct Parsed {
     pub triples: u64,
-    /// DTD entities the harness expanded before parsing.
-    pub entities: usize,
 }
 
 impl OntologyFile {
@@ -62,7 +59,8 @@ impl OntologyFile {
     }
 
     /// Pull every triple of the document into `each`, one at a time, and
-    /// return the triple count and how many DTD entities were expanded.
+    /// return the triple count. The file is streamed; its internal DTD
+    /// entities are expanded by the codec.
     ///
     /// Triples delivered before a failure stay delivered; the failure names
     /// how many there were.
@@ -76,13 +74,17 @@ impl OntologyFile {
             triples,
             error,
         };
-        let bytes = tokio::fs::read(&self.path)
+        let file = File::open(&self.path)
             .await
             .map_err(|e| fail(0, e.to_string()))?;
-        let text = String::from_utf8(bytes).map_err(|e| fail(0, e.to_string()))?;
-        let expanded = ExpandedDocument::expand(text);
-        let config = self.config(expanded.text.len()).map_err(|e| fail(0, e))?;
-        let mut reader = RdfXmlReader::new(expanded.text.as_bytes(), config);
+        let size = file
+            .metadata()
+            .await
+            .map_err(|e| fail(0, e.to_string()))?
+            .len();
+        let size = usize::try_from(size).map_err(|e| fail(0, e.to_string()))?;
+        let config = self.config(size).map_err(|e| fail(0, e))?;
+        let mut reader = RdfXmlReader::new(BufReader::new(file), config);
         let mut triples = 0;
         loop {
             match reader.next_triple().await {
@@ -91,10 +93,7 @@ impl OntologyFile {
                     each(triple);
                 }
                 Ok(None) => {
-                    return Ok(Parsed {
-                        triples,
-                        entities: expanded.entities,
-                    });
+                    return Ok(Parsed { triples });
                 }
                 Err(error) => return Err(fail(triples, error.to_string())),
             }

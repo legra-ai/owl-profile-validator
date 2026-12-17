@@ -26,7 +26,6 @@ pub struct ImportsClosure {
     failures: Vec<ParseFailure>,
     typing: DocumentGraph,
     distinct_iris: usize,
-    expanded_dtds: usize,
     triples: u64,
     elapsed: Duration,
 }
@@ -50,7 +49,6 @@ impl ImportsClosure {
             failures: Vec::new(),
             typing: DocumentGraph::default(),
             distinct_iris: 0,
-            expanded_dtds: 0,
             triples: 0,
             elapsed: Duration::ZERO,
         };
@@ -71,7 +69,6 @@ impl ImportsClosure {
                 })
                 .await;
             match read {
-                Ok(parsed) if parsed.entities > 0 => closure.expanded_dtds += 1,
                 Ok(_) => {}
                 Err(failure) => closure.failures.push(failure),
             }
@@ -151,12 +148,6 @@ impl ImportsClosure {
     #[must_use]
     pub fn distinct_iris(&self) -> usize {
         self.distinct_iris
-    }
-
-    /// Documents whose internal DTD the harness had to expand.
-    #[must_use]
-    pub fn expanded_dtds(&self) -> usize {
-        self.expanded_dtds
     }
 
     #[must_use]
