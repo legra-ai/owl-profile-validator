@@ -5,7 +5,7 @@ use std::path::Path;
 
 use owl_profile_validator_fibo::{FiboRun, RunConfig};
 
-#[tokio::test(flavor = "current_thread")]
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "downloads FIBO and runs for minutes; run explicitly"]
 async fn fibo_closure_streams_through_every_check() {
     let cache = Path::new(env!("CARGO_TARGET_TMPDIR"));

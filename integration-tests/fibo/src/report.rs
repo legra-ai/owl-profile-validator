@@ -25,7 +25,7 @@ impl FiboRun {
         writeln!(f, "documents in closure: {}", closure.documents().len())?;
         writeln!(f, "triples: {}", closure.triples())?;
         writeln!(f, "distinct IRIs: {}", closure.distinct_iris())?;
-        writeln!(f, "entity typing triples: {}", closure.typing().len())?;
+        writeln!(f, "declared entities: {}", closure.declarations().len())?;
         writeln!(f, "discovery pass: {:.2?}", closure.elapsed())?;
         writeln!(f, "parse failures: {}", closure.failures().len())?;
         for failure in closure.failures() {
@@ -48,34 +48,34 @@ impl FiboRun {
         let decode = &self.decode;
         writeln!(f, "decode + check pass: {:.2?}", decode.elapsed)?;
         writeln!(f, "axioms: {}", decode.axioms)?;
-        writeln!(f, "candidate main triples: {}", decode.candidates)?;
         writeln!(
             f,
-            "ontology header triples skipped: {}",
-            decode.header_triples
+            "ontology headers: {}, imports: {}, ontology annotations: {}",
+            decode.ontologies, decode.imports, decode.ontology_annotations
         )?;
+        writeln!(f, "refused main triples: {}", decode.refused())?;
         writeln!(
             f,
-            "blank-subject structure triples: {}",
-            decode.structural_triples
+            "documents ended by a read failure: {}",
+            decode.access_failures
         )?;
         writeln!(
             f,
             "largest document graph: {} triples",
             decode.largest_document_triples
         )?;
-        writeln!(f, "refused candidates by kind:")?;
+        writeln!(f, "refused main triples by kind:")?;
         for (kind, refusal) in &decode.refusals {
             writeln!(f, "  {:>7}  {kind}", refusal.count)?;
             writeln!(f, "           first: {}", refusal.first)?;
         }
         writeln!(
             f,
-            "properties refused for missing typing: {} distinct; most frequent:",
-            decode.untyped_properties.len()
+            "entities refused for missing typing: {} distinct; most frequent:",
+            decode.untyped.len()
         )?;
-        for (property, refusals) in decode.top_untyped(15) {
-            writeln!(f, "  {refusals:>7}  {property}")?;
+        for (entity, refusals) in decode.top_untyped(15) {
+            writeln!(f, "  {refusals:>7}  {entity}")?;
         }
         Ok(())
     }

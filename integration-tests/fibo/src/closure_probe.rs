@@ -1,38 +1,76 @@
 //! Adapt each `ClosureCheck` to the uniform probe interface.
 //!
 //! Every check observes the same single pass over the closure, so no check
-//! needs the closure to be buffered or re-read.
+//! needs the closure to be buffered or re-read. Each observation and the
+//! final verdict are awaited and timed.
 
-use std::fmt;
+use std::{fmt, marker::PhantomData};
 
-use futures_executor::block_on;
 use owl_profile_validator::{AxiomPosition, ClosureCheck};
 use owl_structural_model::Axiom;
 
 use crate::{
     item::ClosureAxiom,
-    probe::{Outcome, Probe, ProbeReport, Scope, Stopwatch, summarize},
+    probe::{Outcome, Probe, ProbeFuture, ProbeReport, Scope, Stopwatch, summarize},
 };
 
-type Observe<C> = fn(&mut C, AxiomPosition, &ClosureAxiom) -> Result<(), String>;
-type Decided<C> = fn(&C) -> bool;
-type Finish<C> = fn(C) -> Outcome;
+/// Which part of a closure item a check observes.
+pub trait View: 'static {
+    type Item;
+    fn of(item: &ClosureAxiom) -> &Self::Item;
+}
+
+/// The plain axiom.
+pub struct AxiomView;
+
+impl View for AxiomView {
+    type Item = Axiom;
+    fn of(item: &ClosureAxiom) -> &Axiom {
+        item.axiom()
+    }
+}
+
+/// The axiom together with its document.
+pub struct ScopedView;
+
+impl View for ScopedView {
+    type Item = ClosureAxiom;
+    fn of(item: &ClosureAxiom) -> &ClosureAxiom {
+        item
+    }
+}
 
 /// One closure check behind the probe interface.
-pub struct ClosureProbe<C> {
+pub struct ClosureProbe<C, V> {
     name: &'static str,
     scope: Scope,
     check: Option<C>,
     stopwatch: Stopwatch,
     observed: u64,
     failure: Option<String>,
-    observe: Observe<C>,
-    decided: Decided<C>,
-    finish: Finish<C>,
+    view: PhantomData<V>,
 }
 
-impl<C> ClosureProbe<C> {
-    fn outcome<V: fmt::Debug, E: fmt::Debug>(verdict: Result<Option<V>, E>) -> Outcome {
+impl<C, V> ClosureProbe<C, V>
+where
+    V: View,
+    C: ClosureCheck<V::Item> + 'static,
+    C::Violation: fmt::Debug,
+    C::Error: fmt::Debug,
+{
+    fn boxed(name: &'static str, scope: Scope, check: C) -> Box<dyn Probe> {
+        Box::new(Self {
+            name,
+            scope,
+            check: Some(check),
+            stopwatch: Stopwatch::default(),
+            observed: 0,
+            failure: None,
+            view: PhantomData,
+        })
+    }
+
+    fn outcome(verdict: Result<Option<C::Violation>, C::Error>) -> Outcome {
         match verdict {
             Ok(None) => Outcome::Clean,
             Ok(Some(violation)) => Outcome::Violation {
@@ -44,7 +82,7 @@ impl<C> ClosureProbe<C> {
     }
 }
 
-impl<C> ClosureProbe<C>
+impl<C> ClosureProbe<C, AxiomView>
 where
     C: ClosureCheck<Axiom> + 'static,
     C::Violation: fmt::Debug,
@@ -53,81 +91,68 @@ where
     /// A check over plain axioms.
     #[must_use]
     pub fn over_axioms(name: &'static str, scope: Scope, check: C) -> Box<dyn Probe> {
-        Box::new(Self {
-            name,
-            scope,
-            check: Some(check),
-            stopwatch: Stopwatch::default(),
-            observed: 0,
-            failure: None,
-            observe: |check, position, item| {
-                block_on(check.observe(position, item.axiom())).map_err(|error| summarize(&error))
-            },
-            decided: C::is_decided,
-            finish: |check| Self::outcome(block_on(check.finish())),
-        })
+        Self::boxed(name, scope, check)
     }
 }
 
-/// A check over document-scoped axioms.
-pub struct ScopedProbe;
-
-impl ScopedProbe {
-    /// Wrap a check that needs each axiom's document.
+impl<C> ClosureProbe<C, ScopedView>
+where
+    C: ClosureCheck<ClosureAxiom> + 'static,
+    C::Violation: fmt::Debug,
+    C::Error: fmt::Debug,
+{
+    /// A check that needs each axiom's document.
     #[must_use]
-    pub fn boxed<C>(name: &'static str, scope: Scope, check: C) -> Box<dyn Probe>
-    where
-        C: ClosureCheck<ClosureAxiom> + 'static,
-        C::Violation: fmt::Debug,
-        C::Error: fmt::Debug,
-    {
-        Box::new(ClosureProbe {
-            name,
-            scope,
-            check: Some(check),
-            stopwatch: Stopwatch::default(),
-            observed: 0,
-            failure: None,
-            observe: |check, position, item| {
-                block_on(check.observe(position, item)).map_err(|error| summarize(&error))
-            },
-            decided: C::is_decided,
-            finish: |check| ClosureProbe::<C>::outcome(block_on(check.finish())),
-        })
+    pub fn over_scoped_axioms(name: &'static str, scope: Scope, check: C) -> Box<dyn Probe> {
+        Self::boxed(name, scope, check)
     }
 }
 
-impl<C> Probe for ClosureProbe<C> {
-    fn observe(&mut self, position: AxiomPosition, item: &ClosureAxiom) {
-        let Some(check) = self.check.as_mut() else {
-            return;
-        };
-        if (self.decided)(check) {
-            return;
-        }
-        let observe = self.observe;
-        self.observed += 1;
-        if let Err(failure) = self.stopwatch.time(|| observe(check, position, item)) {
-            self.failure = Some(failure);
-            self.check = None;
-        }
+impl<C, V> Probe for ClosureProbe<C, V>
+where
+    V: View,
+    C: ClosureCheck<V::Item> + 'static,
+    C::Violation: fmt::Debug,
+    C::Error: fmt::Debug,
+{
+    fn observe<'a>(
+        &'a mut self,
+        position: AxiomPosition,
+        item: &'a ClosureAxiom,
+    ) -> ProbeFuture<'a, ()> {
+        Box::pin(async move {
+            let Some(check) = self.check.as_mut() else {
+                return;
+            };
+            if check.is_decided() {
+                return;
+            }
+            self.observed += 1;
+            let observed = self
+                .stopwatch
+                .time(check.observe(position, V::of(item)))
+                .await;
+            if let Err(error) = observed {
+                self.failure = Some(summarize(&error));
+                self.check = None;
+            }
+        })
     }
 
-    fn finish(mut self: Box<Self>) -> ProbeReport {
-        let outcome = match (self.failure.take(), self.check.take()) {
-            (Some(failure), _) => Outcome::NoVerdict(failure),
-            (None, Some(check)) => {
-                let finish = self.finish;
-                self.stopwatch.time(|| finish(check))
+    fn finish(mut self: Box<Self>) -> ProbeFuture<'static, ProbeReport> {
+        Box::pin(async move {
+            let outcome = match (self.failure.take(), self.check.take()) {
+                (Some(failure), _) => Outcome::NoVerdict(failure),
+                (None, Some(check)) => Self::outcome(self.stopwatch.time(check.finish()).await),
+                (None, None) => Outcome::NoVerdict("check vanished".to_owned()),
+            };
+            ProbeReport {
+                name: self.name,
+                scope: self.scope,
+                elapsed: self.stopwatch.elapsed(),
+                observed: self.observed,
+                outcome,
             }
-            (None, None) => Outcome::NoVerdict("check vanished".to_owned()),
-        };
-        ProbeReport {
-            name: self.name,
-            scope: self.scope,
-            elapsed: self.stopwatch.elapsed(),
-            observed: self.observed,
-            outcome,
-        }
+        })
     }
 }

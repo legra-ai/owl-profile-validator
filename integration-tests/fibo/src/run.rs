@@ -83,8 +83,8 @@ impl FiboRun {
         let closure = ImportsClosure::discover(&root, &catalog).await;
         let after_discovery = PeakRss::now().map_err(|e| e.to_string())?;
         let mut probes = ProbeSet::new(suite::probes(config.budget));
-        let decode = DecodeReport::decode(&closure, &mut |item| probes.observe(&item)).await;
-        let probes = probes.finish();
+        let decode = DecodeReport::decode(&closure, &mut probes).await;
+        let probes = probes.finish().await;
         let after_checks = PeakRss::now().map_err(|e| e.to_string())?;
         Ok(Self {
             tree,

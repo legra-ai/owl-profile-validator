@@ -32,24 +32,24 @@ test itself also prints the process's peak resident set size, read with
 2. **Discover** the closure from the root document: each document is
    streamed through `rdf-xml-codec`, its `owl:imports` are resolved through
    `catalog-v001.xml`, and import IRIs without a catalog entry are reported
-   as unresolved. The `rdf:type` triples of named entities are kept as the
-   closure's typing context, bounded by its vocabulary.
+   as unresolved. Entity declarations are indexed as one small kind set per
+   declared IRI, bounded by the closure's vocabulary.
 3. **Decode and check** in one pass: each document's graph is loaded
-   (one document at a time) and every candidate main triple is reversed with
-   `owl_rdf_mapping::read_axiom`, reading the document over the typing
-   context. Each decoded axiom is handed, as a `ScopedAxiom`, to every
-   `ClosureCheck` through `observe` and to every per-axiom check for EL, QL
-   and RL, then dropped. The closure is never buffered.
+   (one document at a time) and reverse-mapped with
+   `owl_rdf_mapping::DocumentReader`. The reader selects every main triple
+   itself and yields the ontology header, imports, ontology annotations and
+   axioms one at a time. Declarations made in other documents come from the
+   declaration index through the mapper's async `DeclarationLookup`. Each
+   axiom is handed, as a `ScopedAxiom`, to every `ClosureCheck` and every
+   per-axiom check for EL, QL and RL, then dropped. Every check is awaited
+   on a multi-threaded Tokio runtime and timed until it completes. The
+   closure is never buffered.
 
 ## Known gaps
 
-- `owl-rdf-mapping` has no ontology-loading phase that selects main triples
-  and no reverse mapping of ontology headers or ontology annotations. The
-  harness offers every named-subject triple and every n-ary blank-node
-  `rdf:type` triple as a candidate and reports refusals by kind.
-- The mapper requires declarations even for the built-in annotation
-  properties `rdfs:label`, `rdfs:seeAlso` and `rdfs:isDefinedBy`, so
-  those annotation assertions are refused.
+- Refused main triples are reported by kind with the IRIs that lack typing.
+  `skos:*` and `dct:*` annotation properties are never declared in the
+  closure, so their annotations are refused as OWL 2 requires.
 - The OMG Commons, LCC and MVF ontologies that FIBO imports are not in the
   FIBO repository or its catalog. They remain unresolved, which leaves their
   entities undeclared and their properties untyped.

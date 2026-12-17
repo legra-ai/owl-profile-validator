@@ -2,6 +2,8 @@
 
 use std::{
     fmt,
+    future::Future,
+    pin::Pin,
     time::{Duration, Instant},
 };
 
@@ -48,12 +50,22 @@ pub struct ProbeReport {
     pub outcome: Outcome,
 }
 
+/// A boxed future, so that probes of different types share one list.
+pub type ProbeFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
+
 /// An observer of the closure, fed one axiom at a time.
+///
+/// Both steps are asynchronous and awaited by the caller: a check may consult
+/// a store or index that has to load data before it can answer.
 pub trait Probe {
     /// Observe the next axiom; a probe that has decided ignores it.
-    fn observe(&mut self, position: AxiomPosition, item: &ClosureAxiom);
+    fn observe<'a>(
+        &'a mut self,
+        position: AxiomPosition,
+        item: &'a ClosureAxiom,
+    ) -> ProbeFuture<'a, ()>;
     /// The verdict after the last axiom.
-    fn finish(self: Box<Self>) -> ProbeReport;
+    fn finish(self: Box<Self>) -> ProbeFuture<'static, ProbeReport>;
 }
 
 /// Accumulates the wall time spent inside one probe.
@@ -63,10 +75,10 @@ pub struct Stopwatch {
 }
 
 impl Stopwatch {
-    /// Run `work` and add its duration.
-    pub fn time<T>(&mut self, work: impl FnOnce() -> T) -> T {
+    /// Await `work` and add the time until it completes.
+    pub async fn time<F: Future>(&mut self, work: F) -> F::Output {
         let start = Instant::now();
-        let value = work();
+        let value = work.await;
         self.elapsed += start.elapsed();
         value
     }
