@@ -1,11 +1,11 @@
 //! The OWL 2 DL requirement of Structural Specification §5.7 that each
 //! literal's lexical form belongs to its datatype's lexical space.
 
-use owl_structural_model::{Annotation, Axiom, BlankNodeId, OwlLiteral};
+use owl_structural_model::{Annotation, Axiom, BlankNodeId, DataRange, OwlLiteral};
 
 use crate::lexical_space::{LexicalSpace, Undecided};
 use crate::literal::{check_annotation_literals, owl_literal_datatype};
-use crate::{operand_closures::OperandClosures, operand_walk::OperandWalk};
+use crate::operand_walk::{OperandVisitor, OperandWalk, RangeVisit};
 
 /// A literal whose lexical form is outside its datatype's lexical space.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +60,29 @@ fn ill_typed(literal: &OwlLiteral) -> Result<Option<LexicalSpace>, UndecidedLite
     }
 }
 
+/// Finds the first ill-typed or undecided literal.
+///
+/// The visitor carries no borrow: a visitor type that names the walk's
+/// lifetime makes the walk's future fail the `Send` check with
+/// "implementation is not general enough".
+struct LexicalForms;
+
+impl<'a, B: 'a> OperandVisitor<'a, OwlLiteral, B> for LexicalForms {
+    type Found = Result<(&'a OwlLiteral, LexicalSpace), UndecidedLiteral<'a>>;
+
+    fn range(&mut self, _range: &'a DataRange<OwlLiteral>) -> RangeVisit<Self::Found> {
+        RangeVisit::Descend
+    }
+
+    fn literal(&mut self, literal: &'a OwlLiteral) -> Option<Self::Found> {
+        match ill_typed(literal) {
+            Ok(None) => None,
+            Ok(Some(datatype)) => Some(Ok((literal, datatype))),
+            Err(undecided) => Some(Err(undecided)),
+        }
+    }
+}
+
 /// Check every literal of an axiom, including nested class expressions,
 /// data ranges and annotations, against the lexical space of its datatype
 /// when that datatype belongs to the OWL 2 datatype map. Other datatypes
@@ -71,19 +94,16 @@ fn ill_typed(literal: &OwlLiteral) -> Result<Option<LexicalSpace>, UndecidedLite
 pub async fn check_axiom_literal_lexical_forms<B>(
     axiom: &Axiom<OwlLiteral, B>,
 ) -> Result<Option<IllTypedLiteral<'_, B>>, UndecidedLiteral<'_>> {
-    let check = |literal| match ill_typed(literal) {
-        Ok(None) => None,
-        Ok(Some(datatype)) => Some(Ok(IllTypedLiteral {
-            axiom,
-            literal,
-            datatype,
-        })),
-        Err(undecided) => Some(Err(undecided)),
-    };
-    let mut operands = OperandClosures::new(|_| None, |_| None, check);
-    let operands = OperandWalk::new(&mut operands).axiom(axiom).await;
-    if let Some(result) = operands {
-        return result.map(Some);
+    let mut operands = LexicalForms;
+    let found = OperandWalk::new(&mut operands).axiom(axiom).await;
+    if let Some(result) = found {
+        return result.map(|(literal, datatype)| {
+            Some(IllTypedLiteral {
+                axiom,
+                literal,
+                datatype,
+            })
+        });
     }
     check_ontology_annotation_literal_lexical_forms(axiom.annotations().as_slice())
         .await

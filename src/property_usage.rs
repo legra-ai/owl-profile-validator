@@ -48,52 +48,56 @@ pub struct TopDataPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 pub async fn check_top_data_property_usage<L, B>(
     axiom: &Axiom<L, B>,
 ) -> Option<TopDataPropertyViolation<'_, L, B>> {
-    let (_, property) = find_property_usage(axiom, false, |kind, iri| {
-        kind == EntityKind::DataProperty && iri == TOP_DATA_PROPERTY
-    })
-    .await?;
+    let (_, property) = find_property_usage(axiom, false, is_top_data_property).await?;
     Some(TopDataPropertyViolation { axiom, property })
 }
+
+/// A property position test. A plain `fn` pointer rather than a closure: a
+/// closure-typed visitor held across the walk's await points makes the
+/// future fail the `Send` check with "implementation is not general enough".
+type PropertyTest = fn(EntityKind, &str) -> bool;
 
 async fn find_property_usage<L, B>(
     axiom: &Axiom<L, B>,
     check_super_data_operand: bool,
-    matches: impl Fn(EntityKind, &str) -> bool,
+    matches: PropertyTest,
 ) -> Option<(EntityKind, &str)> {
-    let found = |kind, property| matches(kind, property).then_some((kind, property));
     if let Axiom::Declaration { entity, .. } = axiom {
-        return found(entity.kind(), entity.iri().as_str());
+        return ClassProperties(matches).found(entity.kind(), entity.iri().as_str());
     }
     if let Some(property) = find_axiom_object_property(axiom, |property| {
         matches(EntityKind::ObjectProperty, object_iri(property))
     })
     .await
     {
-        return found(EntityKind::ObjectProperty, object_iri(property));
+        return ClassProperties(matches).found(EntityKind::ObjectProperty, object_iri(property));
     }
     if let Some(usage) = check_direct_data_properties(axiom, check_super_data_operand, |iri| {
-        found(EntityKind::DataProperty, iri)
+        ClassProperties(matches).found(EntityKind::DataProperty, iri)
     })
     .await
     {
         return Some(usage);
     }
-    OperandWalk::new(&mut ClassProperties(found))
+    OperandWalk::new(&mut ClassProperties(matches))
         .axiom(axiom)
         .await
 }
 
 /// Inspects the properties of every nested class restriction.
-struct ClassProperties<F>(F);
+struct ClassProperties(PropertyTest);
 
-impl<'a, L: 'a, B: 'a, F, V> OperandVisitor<'a, L, B> for ClassProperties<F>
-where
-    F: FnMut(EntityKind, &'a str) -> Option<V>,
-{
-    type Found = V;
+impl ClassProperties {
+    fn found<'a>(&self, kind: EntityKind, iri: &'a str) -> Option<(EntityKind, &'a str)> {
+        (self.0)(kind, iri).then_some((kind, iri))
+    }
+}
 
-    fn class_property(&mut self, kind: EntityKind, iri: &'a str) -> Option<V> {
-        (self.0)(kind, iri)
+impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for ClassProperties {
+    type Found = (EntityKind, &'a str);
+
+    fn class_property(&mut self, kind: EntityKind, iri: &'a str) -> Option<Self::Found> {
+        self.found(kind, iri)
     }
 }
 
@@ -139,6 +143,10 @@ pub(crate) fn object_iri(property: &ObjectPropertyExpression) -> &str {
             iri.as_str()
         }
     }
+}
+
+fn is_top_data_property(kind: EntityKind, iri: &str) -> bool {
+    kind == EntityKind::DataProperty && iri == TOP_DATA_PROPERTY
 }
 
 fn is_excluded(kind: EntityKind, iri: &str) -> bool {

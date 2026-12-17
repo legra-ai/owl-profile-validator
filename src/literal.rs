@@ -1,8 +1,12 @@
-use owl_structural_model::{Annotation, AnnotationValue, Axiom, BlankNodeId, OwlLiteral};
+use owl_structural_model::{
+    Annotation, AnnotationValue, Axiom, BlankNodeId, DataRange, OwlLiteral,
+};
 
 use crate::{
-    Profile, cooperative::Cooperation, data_range::admits_datatype,
-    operand_closures::OperandClosures, operand_walk::OperandWalk,
+    Profile,
+    cooperative::Cooperation,
+    data_range::admits_datatype,
+    operand_walk::{OperandVisitor, OperandWalk, RangeVisit},
 };
 
 /// An unsupported literal datatype, with the original literal and axiom.
@@ -24,16 +28,13 @@ pub async fn check_axiom_literal_datatypes<B>(
     profile: Profile,
     axiom: &Axiom<OwlLiteral, B>,
 ) -> Option<LiteralDatatypeViolation<'_, B>> {
-    let check = |literal| {
-        (!admits_literal(profile, literal)).then_some(LiteralDatatypeViolation {
+    let mut operands = DatatypeAdmission { profile };
+    if let Some(literal) = OperandWalk::new(&mut operands).axiom(axiom).await {
+        return Some(LiteralDatatypeViolation {
             profile,
             axiom,
             literal,
-        })
-    };
-    let mut operands = OperandClosures::new(|_| None, |_| None, check);
-    if let Some(violation) = OperandWalk::new(&mut operands).axiom(axiom).await {
-        return Some(violation);
+        });
     }
     check_ontology_annotation_literal_datatypes(profile, axiom.annotations().as_slice())
         .await
@@ -42,6 +43,27 @@ pub async fn check_axiom_literal_datatypes<B>(
             axiom,
             literal: violation.literal,
         })
+}
+
+/// Finds the first literal whose datatype the profile excludes.
+///
+/// The visitor carries no borrow: a visitor type that names the walk's
+/// lifetime makes the walk's future fail the `Send` check with
+/// "implementation is not general enough".
+struct DatatypeAdmission {
+    profile: Profile,
+}
+
+impl<'a, B: 'a> OperandVisitor<'a, OwlLiteral, B> for DatatypeAdmission {
+    type Found = &'a OwlLiteral;
+
+    fn range(&mut self, _range: &'a DataRange<OwlLiteral>) -> RangeVisit<Self::Found> {
+        RangeVisit::Descend
+    }
+
+    fn literal(&mut self, literal: &'a OwlLiteral) -> Option<Self::Found> {
+        (!admits_literal(self.profile, literal)).then_some(literal)
+    }
 }
 
 /// An unsupported datatype in the exact annotation holding the literal.

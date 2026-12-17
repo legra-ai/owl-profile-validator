@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// Which part of a closure item a check observes.
-pub trait View: 'static {
+pub trait View: Send + 'static {
     type Item;
     fn of(item: &ClosureAxiom) -> &Self::Item;
 }
@@ -54,9 +54,9 @@ pub struct ClosureProbe<C, V> {
 impl<C, V> ClosureProbe<C, V>
 where
     V: View,
-    C: ClosureCheck<V::Item> + 'static,
-    C::Violation: fmt::Debug,
-    C::Error: fmt::Debug,
+    C: ClosureCheck<V::Item> + Send + 'static,
+    C::Violation: fmt::Debug + Send,
+    C::Error: fmt::Debug + Send,
 {
     fn boxed(name: &'static str, scope: Scope, check: C) -> Box<dyn Probe> {
         Box::new(Self {
@@ -84,9 +84,9 @@ where
 
 impl<C> ClosureProbe<C, AxiomView>
 where
-    C: ClosureCheck<Axiom> + 'static,
-    C::Violation: fmt::Debug,
-    C::Error: fmt::Debug,
+    C: ClosureCheck<Axiom> + Send + 'static,
+    C::Violation: fmt::Debug + Send,
+    C::Error: fmt::Debug + Send,
 {
     /// A check over plain axioms.
     #[must_use]
@@ -97,9 +97,9 @@ where
 
 impl<C> ClosureProbe<C, ScopedView>
 where
-    C: ClosureCheck<ClosureAxiom> + 'static,
-    C::Violation: fmt::Debug,
-    C::Error: fmt::Debug,
+    C: ClosureCheck<ClosureAxiom> + Send + 'static,
+    C::Violation: fmt::Debug + Send,
+    C::Error: fmt::Debug + Send,
 {
     /// A check that needs each axiom's document.
     #[must_use]
@@ -111,9 +111,9 @@ where
 impl<C, V> Probe for ClosureProbe<C, V>
 where
     V: View,
-    C: ClosureCheck<V::Item> + 'static,
-    C::Violation: fmt::Debug,
-    C::Error: fmt::Debug,
+    C: ClosureCheck<V::Item> + Send + 'static,
+    C::Violation: fmt::Debug + Send,
+    C::Error: fmt::Debug + Send,
 {
     fn observe<'a>(
         &'a mut self,
