@@ -72,12 +72,14 @@ pub async fn check_annotation_anonymous_individuals<L, B>(
             ));
         }
     }
-    find_anonymous_annotation(axiom.annotations().as_slice()).map(|(annotation, individual)| {
-        violation(
-            individual,
-            AnnotationAnonymousPosition::Annotation(annotation),
-        )
-    })
+    find_anonymous_annotation(axiom.annotations().as_slice())
+        .await
+        .map(|(annotation, individual)| {
+            violation(
+                individual,
+                AnnotationAnonymousPosition::Annotation(annotation),
+            )
+        })
 }
 
 /// Check ontology annotations, including nested annotations, in source order.
@@ -89,20 +91,23 @@ pub async fn check_ontology_annotation_anonymous_individuals<L, B>(
     if !profile.excludes_anonymous_individuals() {
         return None;
     }
-    find_anonymous_annotation(annotations).map(|(annotation, individual)| {
-        OntologyAnnotationAnonymousViolation {
-            profile,
-            annotation,
-            individual,
-        }
-    })
+    find_anonymous_annotation(annotations)
+        .await
+        .map(
+            |(annotation, individual)| OntologyAnnotationAnonymousViolation {
+                profile,
+                annotation,
+                individual,
+            },
+        )
 }
 
-fn find_anonymous_annotation<L, B>(
+async fn find_anonymous_annotation<L, B>(
     annotations: &[Annotation<L, B>],
 ) -> Option<(&Annotation<L, B>, &B)> {
     find_annotation(annotations, |annotation| match annotation.value() {
         AnnotationValue::AnonymousIndividual(individual) => Some((annotation, individual)),
         _ => None,
     })
+    .await
 }

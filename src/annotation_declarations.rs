@@ -72,7 +72,10 @@ impl<L, B> ClosureCheck<Axiom<L, B>> for AnnotationPropertyDeclarationCoverage {
         axiom: &Axiom<L, B>,
     ) -> Result<(), Self::Error> {
         let limit = self.limit();
-        self.index.observe(position, axiom, None).map_err(|_| limit)
+        self.index
+            .observe(position, axiom, None)
+            .await
+            .map_err(|_| limit)
     }
 
     async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
@@ -169,6 +172,7 @@ impl<L, B, F: Fn(&L) -> &str> ClosureCheck<Axiom<L, B>> for EntityDeclarationCov
         };
         self.index
             .observe(position, axiom, Some(&self.literal_datatype))
+            .await
             .map_err(|_| limit)
     }
 

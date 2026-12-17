@@ -1,8 +1,9 @@
-use owl_structural_model::{
-    AnnotationValue, Axiom, BlankNodeId, ClassExpression, DataRange, DataRangeKind, OwlLiteral,
-};
+use owl_structural_model::{Axiom, BlankNodeId, DataRange, DataRangeKind, OwlLiteral};
 
-use crate::{Profile, cooperative::Cooperation};
+use crate::{
+    Profile,
+    operand_walk::{OperandVisitor, OperandWalk, RangeVisit},
+};
 
 /// Why a data range is excluded by a profile's structural grammar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,62 +32,30 @@ pub async fn check_data_range<L>(
     profile: Profile,
     root: &DataRange<L>,
 ) -> Option<DataRangeViolation<'_, L>> {
-    let mut cooperation = Cooperation::new();
-    let mut cursors = vec![std::slice::from_ref(root).iter()];
-    while let Some(cursor) = cursors.last_mut() {
-        let Some(range) = cursor.next() else {
-            cursors.pop();
-            continue;
-        };
-        cooperation.tick().await;
-        match RangeStep::of(profile, range) {
-            RangeStep::Admitted => {}
-            RangeStep::Descend(operands) => cursors.push(operands.iter()),
-            RangeStep::Rejected(violation) => return Some(violation),
-        }
-    }
-    None
+    OperandWalk::<L, (), _>::new(&mut DataRangeRules { profile })
+        .range(root)
+        .await
 }
 
-/// The same walk as [`check_data_range`] for callers inside a synchronous
-/// operand visitor over an axiom that is already in memory.
-fn first_data_range_violation<L>(
+/// The data range productions of one profile, applied one node at a time.
+struct DataRangeRules {
     profile: Profile,
-    root: &DataRange<L>,
-) -> Option<DataRangeViolation<'_, L>> {
-    let mut cursors = vec![std::slice::from_ref(root).iter()];
-    while let Some(cursor) = cursors.last_mut() {
-        let Some(range) = cursor.next() else {
-            cursors.pop();
-            continue;
-        };
-        match RangeStep::of(profile, range) {
-            RangeStep::Admitted => {}
-            RangeStep::Descend(operands) => cursors.push(operands.iter()),
-            RangeStep::Rejected(violation) => return Some(violation),
-        }
-    }
-    None
 }
 
-/// What one data range node means for the walk.
-enum RangeStep<'a, L> {
-    Admitted,
-    Descend(&'a [DataRange<L>]),
-    Rejected(DataRangeViolation<'a, L>),
-}
+impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for DataRangeRules {
+    type Found = DataRangeViolation<'a, L>;
 
-impl<'a, L> RangeStep<'a, L> {
-    fn of(profile: Profile, range: &'a DataRange<L>) -> Self {
+    fn range(&mut self, range: &'a DataRange<L>) -> RangeVisit<Self::Found> {
+        let profile = self.profile;
         let condition = match range {
             DataRange::Datatype(datatype) if admits_datatype(profile, datatype.as_str()) => {
-                return Self::Admitted;
+                return RangeVisit::Skip;
             }
             DataRange::Datatype(_) => DataRangeCondition::UnsupportedDatatype,
-            DataRange::DataIntersectionOf(operands) => return Self::Descend(operands),
+            DataRange::DataIntersectionOf(_) => return RangeVisit::Descend,
             DataRange::DataOneOf(operands) if profile == Profile::El => {
                 if operands.len() == 1 {
-                    return Self::Admitted;
+                    return RangeVisit::Skip;
                 }
                 DataRangeCondition::EnumerationArity {
                     actual: operands.len(),
@@ -94,7 +63,7 @@ impl<'a, L> RangeStep<'a, L> {
             }
             _ => DataRangeCondition::DisallowedKind(range.kind()),
         };
-        Self::Rejected(DataRangeViolation {
+        RangeVisit::Reject(DataRangeViolation {
             profile,
             range,
             condition,
@@ -142,134 +111,8 @@ pub async fn check_axiom_data_ranges<L, B>(
     profile: Profile,
     axiom: &Axiom<L, B>,
 ) -> Option<AxiomDataRangeViolation<'_, L, B>> {
-    let violation = check_axiom_operands(
-        axiom,
-        |range| first_data_range_violation(profile, range),
-        |_| None,
-        |_| None,
-    )?;
+    let violation = OperandWalk::new(&mut DataRangeRules { profile })
+        .axiom(axiom)
+        .await?;
     Some(AxiomDataRangeViolation { axiom, violation })
-}
-
-pub(crate) fn check_axiom_operands<'a, L, B, V>(
-    axiom: &'a Axiom<L, B>,
-    check_range: impl Fn(&'a DataRange<L>) -> Option<V>,
-    check_literal: impl Fn(&'a L) -> Option<V>,
-    check_class: impl Fn(&'a ClassExpression<L, B>) -> Option<V>,
-) -> Option<V> {
-    use Axiom::*;
-    match axiom {
-        DataPropertyRange { range, .. } | DatatypeDefinition { range, .. } => check_range(range),
-        SubClassOf {
-            sub_class,
-            super_class,
-            ..
-        } => check_class_operands(
-            std::slice::from_ref(sub_class),
-            &check_range,
-            &check_literal,
-            &check_class,
-        )
-        .or_else(|| {
-            check_class_operands(
-                std::slice::from_ref(super_class),
-                &check_range,
-                &check_literal,
-                &check_class,
-            )
-        }),
-        EquivalentClasses { classes, .. }
-        | DisjointClasses { classes, .. }
-        | DisjointUnion { classes, .. } => {
-            check_class_operands(classes, &check_range, &check_literal, &check_class)
-        }
-        ObjectPropertyDomain { domain: class, .. }
-        | ObjectPropertyRange { range: class, .. }
-        | DataPropertyDomain { domain: class, .. }
-        | HasKey { class, .. }
-        | ClassAssertion { class, .. } => check_class_operands(
-            std::slice::from_ref(class),
-            &check_range,
-            &check_literal,
-            &check_class,
-        ),
-        DataPropertyAssertion { value, .. }
-        | NegativeDataPropertyAssertion { value, .. }
-        | AnnotationAssertion {
-            value: AnnotationValue::Literal(value),
-            ..
-        } => check_literal(value),
-        Declaration { .. }
-        | SubObjectPropertyOf { .. }
-        | FunctionalObjectProperty { .. }
-        | InverseFunctionalObjectProperty { .. }
-        | ReflexiveObjectProperty { .. }
-        | IrreflexiveObjectProperty { .. }
-        | SymmetricObjectProperty { .. }
-        | AsymmetricObjectProperty { .. }
-        | TransitiveObjectProperty { .. }
-        | EquivalentObjectProperties { .. }
-        | DisjointObjectProperties { .. }
-        | InverseObjectProperties { .. }
-        | SubDataPropertyOf { .. }
-        | EquivalentDataProperties { .. }
-        | DisjointDataProperties { .. }
-        | FunctionalDataProperty { .. }
-        | SameIndividual { .. }
-        | DifferentIndividuals { .. }
-        | ObjectPropertyAssertion { .. }
-        | NegativeObjectPropertyAssertion { .. }
-        | AnnotationAssertion { .. }
-        | SubAnnotationPropertyOf { .. }
-        | AnnotationPropertyDomain { .. }
-        | AnnotationPropertyRange { .. } => None,
-    }
-}
-
-fn check_class_operands<'a, L, B, V>(
-    roots: &'a [ClassExpression<L, B>],
-    check_range: &impl Fn(&'a DataRange<L>) -> Option<V>,
-    check_literal: &impl Fn(&'a L) -> Option<V>,
-    check_class: &impl Fn(&'a ClassExpression<L, B>) -> Option<V>,
-) -> Option<V> {
-    use ClassExpression::*;
-    let mut cursors = vec![roots.iter()];
-    while let Some(cursor) = cursors.last_mut() {
-        let Some(expression) = cursor.next() else {
-            cursors.pop();
-            continue;
-        };
-        if let Some(violation) = check_class(expression) {
-            return Some(violation);
-        }
-        match expression {
-            ObjectIntersectionOf(operands) | ObjectUnionOf(operands) => {
-                cursors.push(operands.iter());
-            }
-            ObjectComplementOf(filler)
-            | ObjectSomeValuesFrom { filler, .. }
-            | ObjectAllValuesFrom { filler, .. }
-            | ObjectMinCardinality { filler, .. }
-            | ObjectMaxCardinality { filler, .. }
-            | ObjectExactCardinality { filler, .. } => {
-                cursors.push(std::slice::from_ref(filler.as_ref()).iter());
-            }
-            DataSomeValuesFrom { range, .. }
-            | DataAllValuesFrom { range, .. }
-            | DataMinCardinality { range, .. }
-            | DataMaxCardinality { range, .. }
-            | DataExactCardinality { range, .. } => {
-                if let Some(violation) = check_range(range) {
-                    return Some(violation);
-                }
-            }
-            DataHasValue { value, .. } => {
-                if let Some(violation) = check_literal(value) {
-                    return Some(violation);
-                }
-            }
-            Named(_) | ObjectOneOf(_) | ObjectHasValue { .. } | ObjectHasSelf { .. } => {}
-        }
-    }
-    None
 }

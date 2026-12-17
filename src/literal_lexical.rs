@@ -3,9 +3,9 @@
 
 use owl_structural_model::{Annotation, Axiom, BlankNodeId, OwlLiteral};
 
-use crate::data_range::check_axiom_operands;
 use crate::lexical_space::{LexicalSpace, Undecided};
-use crate::literal::{check_annotation_literals, check_range_operands, owl_literal_datatype};
+use crate::literal::{check_annotation_literals, owl_literal_datatype};
+use crate::{operand_closures::OperandClosures, operand_walk::OperandWalk};
 
 /// A literal whose lexical form is outside its datatype's lexical space.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,12 +80,8 @@ pub async fn check_axiom_literal_lexical_forms<B>(
         })),
         Err(undecided) => Some(Err(undecided)),
     };
-    let operands = check_axiom_operands(
-        axiom,
-        |range| check_range_operands(range, &|_| None, &check),
-        check,
-        |_| None,
-    );
+    let mut operands = OperandClosures::new(|_| None, |_| None, check);
+    let operands = OperandWalk::new(&mut operands).axiom(axiom).await;
     if let Some(result) = operands {
         return result.map(Some);
     }
@@ -119,5 +115,6 @@ pub async fn check_ontology_annotation_literal_lexical_forms<B>(
             Err(undecided) => Some(Err(undecided)),
         }
     })
+    .await
     .transpose()
 }

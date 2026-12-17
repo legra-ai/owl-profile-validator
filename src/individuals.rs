@@ -1,6 +1,6 @@
 use owl_structural_model::{Axiom, BlankNodeId, Individual, OwlLiteral};
 
-use crate::Profile;
+use crate::{Profile, cooperative::Cooperation};
 
 /// An anonymous individual in a direct assertion operand requiring a name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +25,8 @@ pub async fn check_assertion_individuals<L, B>(
     }
     let individual = check_direct_assertion_individuals(axiom, |individual| {
         matches!(individual, Individual::Anonymous(_)).then_some(individual)
-    })?;
+    })
+    .await?;
     Some(AssertionIndividualViolation {
         profile,
         axiom,
@@ -33,9 +34,11 @@ pub async fn check_assertion_individuals<L, B>(
     })
 }
 
-pub(crate) fn check_direct_assertion_individuals<'a, L, B, V>(
+/// Visit the direct individual operands of an assertion in source order,
+/// yielding cooperatively.
+pub(crate) async fn check_direct_assertion_individuals<'a, L, B, V>(
     axiom: &'a Axiom<L, B>,
-    mut check: impl FnMut(&'a Individual<B>) -> Option<V>,
+    check: impl FnMut(&'a Individual<B>) -> Option<V>,
 ) -> Option<V> {
     use Axiom::*;
     let operands: &[&Individual<B>] = match axiom {
@@ -46,9 +49,9 @@ pub(crate) fn check_direct_assertion_individuals<'a, L, B, V>(
             &[source]
         }
         SameIndividual { individuals, .. } | DifferentIndividuals { individuals, .. } => {
-            return individuals.iter().find_map(check);
+            return Cooperation::find_map(individuals.iter(), check).await;
         }
         _ => return None,
     };
-    operands.iter().copied().find_map(&mut check)
+    Cooperation::find_map(operands.iter().copied(), check).await
 }

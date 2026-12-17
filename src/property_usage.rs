@@ -1,8 +1,10 @@
-use owl_structural_model::{
-    Axiom, BlankNodeId, ClassExpression, EntityKind, ObjectPropertyExpression, OwlLiteral,
-};
+use owl_structural_model::{Axiom, BlankNodeId, EntityKind, ObjectPropertyExpression, OwlLiteral};
 
-use crate::{data_range::check_axiom_operands, el::find_axiom_object_property};
+use crate::{
+    cooperative::Cooperation,
+    el::find_axiom_object_property,
+    operand_walk::{OperandVisitor, OperandWalk},
+};
 
 const TOP_DATA_PROPERTY: &str = "http://www.w3.org/2002/07/owl#topDataProperty";
 
@@ -21,7 +23,7 @@ pub struct RlPredefinedPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 pub async fn check_rl_predefined_properties<L, B>(
     axiom: &Axiom<L, B>,
 ) -> Option<RlPredefinedPropertyViolation<'_, L, B>> {
-    let (kind, property) = find_property_usage(axiom, true, is_excluded)?;
+    let (kind, property) = find_property_usage(axiom, true, is_excluded).await?;
     Some(RlPredefinedPropertyViolation {
         axiom,
         kind,
@@ -48,11 +50,12 @@ pub async fn check_top_data_property_usage<L, B>(
 ) -> Option<TopDataPropertyViolation<'_, L, B>> {
     let (_, property) = find_property_usage(axiom, false, |kind, iri| {
         kind == EntityKind::DataProperty && iri == TOP_DATA_PROPERTY
-    })?;
+    })
+    .await?;
     Some(TopDataPropertyViolation { axiom, property })
 }
 
-fn find_property_usage<L, B>(
+async fn find_property_usage<L, B>(
     axiom: &Axiom<L, B>,
     check_super_data_operand: bool,
     matches: impl Fn(EntityKind, &str) -> bool,
@@ -63,86 +66,71 @@ fn find_property_usage<L, B>(
     }
     if let Some(property) = find_axiom_object_property(axiom, |property| {
         matches(EntityKind::ObjectProperty, object_iri(property))
-    }) {
+    })
+    .await
+    {
         return found(EntityKind::ObjectProperty, object_iri(property));
     }
-    check_direct_data_properties(axiom, check_super_data_operand, |iri| {
+    if let Some(usage) = check_direct_data_properties(axiom, check_super_data_operand, |iri| {
         found(EntityKind::DataProperty, iri)
     })
-    .or_else(|| {
-        check_axiom_operands(
-            axiom,
-            |_| None,
-            |_| None,
-            |class| check_class_properties(class, found),
-        )
-    })
+    .await
+    {
+        return Some(usage);
+    }
+    OperandWalk::new(&mut ClassProperties(found))
+        .axiom(axiom)
+        .await
 }
 
-pub(crate) fn check_direct_data_properties<'a, L, B, V>(
+/// Inspects the properties of every nested class restriction.
+struct ClassProperties<F>(F);
+
+impl<'a, L: 'a, B: 'a, F, V> OperandVisitor<'a, L, B> for ClassProperties<F>
+where
+    F: FnMut(EntityKind, &'a str) -> Option<V>,
+{
+    type Found = V;
+
+    fn class_property(&mut self, kind: EntityKind, iri: &'a str) -> Option<V> {
+        (self.0)(kind, iri)
+    }
+}
+
+/// Visit the direct data property operands of `axiom` in source order,
+/// yielding cooperatively.
+pub(crate) async fn check_direct_data_properties<'a, L, B, V>(
     axiom: &'a Axiom<L, B>,
     check_super_data_operand: bool,
-    check: impl Fn(&'a str) -> Option<V>,
+    mut check: impl FnMut(&'a str) -> Option<V>,
 ) -> Option<V> {
     use Axiom::*;
-    match axiom {
+    let properties = match axiom {
         SubDataPropertyOf {
             sub_property,
             super_property,
             ..
-        } => check(sub_property.as_str()).or_else(|| {
-            if check_super_data_operand {
-                check(super_property.as_str())
-            } else {
-                None
-            }
-        }),
+        } => {
+            return check(sub_property.as_str()).or_else(|| {
+                if check_super_data_operand {
+                    check(super_property.as_str())
+                } else {
+                    None
+                }
+            });
+        }
         DataPropertyDomain { property, .. }
         | DataPropertyRange { property, .. }
         | FunctionalDataProperty { property, .. }
         | DataPropertyAssertion { property, .. }
-        | NegativeDataPropertyAssertion { property, .. } => check(property.as_str()),
+        | NegativeDataPropertyAssertion { property, .. } => return check(property.as_str()),
         EquivalentDataProperties { properties, .. } | DisjointDataProperties { properties, .. } => {
-            properties
-                .iter()
-                .find_map(|property| check(property.as_str()))
+            properties.as_slice()
         }
-        HasKey { properties, .. } => properties
-            .data_properties()
-            .iter()
-            .find_map(|property| check(property.as_str())),
-        _ => None,
-    }
-}
-
-pub(crate) fn check_class_properties<'a, L, B, V>(
-    class: &'a ClassExpression<L, B>,
-    check: impl Fn(EntityKind, &'a str) -> Option<V>,
-) -> Option<V> {
-    use ClassExpression::*;
-    match class {
-        ObjectSomeValuesFrom { property, .. }
-        | ObjectAllValuesFrom { property, .. }
-        | ObjectHasValue { property, .. }
-        | ObjectHasSelf { property, .. }
-        | ObjectMinCardinality { property, .. }
-        | ObjectMaxCardinality { property, .. }
-        | ObjectExactCardinality { property, .. } => {
-            check(EntityKind::ObjectProperty, object_iri(property))
-        }
-        DataSomeValuesFrom { properties, .. } | DataAllValuesFrom { properties, .. } => properties
-            .iter()
-            .find_map(|property| check(EntityKind::DataProperty, property.as_str())),
-        DataMinCardinality { property, .. }
-        | DataMaxCardinality { property, .. }
-        | DataExactCardinality { property, .. }
-        | DataHasValue { property, .. } => check(EntityKind::DataProperty, property.as_str()),
-        Named(_)
-        | ObjectIntersectionOf(_)
-        | ObjectUnionOf(_)
-        | ObjectComplementOf(_)
-        | ObjectOneOf(_) => None,
-    }
+        HasKey { properties, .. } => properties.data_properties(),
+        _ => return None,
+    };
+    Cooperation::find_map(properties, |property| check(property.as_str())).await
 }
 
 pub(crate) fn object_iri(property: &ObjectPropertyExpression) -> &str {

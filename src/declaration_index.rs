@@ -9,11 +9,11 @@ use std::{
 use owl_structural_model::{AnnotationValue, Axiom, ClassExpression, DataRange, EntityKind};
 
 use crate::{
-    data_range::check_axiom_operands,
     declaration_disjointness::builtin_kind,
     el::check_direct_object_properties,
-    literal::{check_range_operands, find_annotation},
-    property_usage::{check_class_properties, check_direct_data_properties, object_iri},
+    literal::find_annotation,
+    operand_walk::{OperandVisitor, OperandWalk, RangeVisit},
+    property_usage::{check_direct_data_properties, object_iri},
     scan::AxiomPosition,
     vocabulary_iri::VocabularyIri,
 };
@@ -111,7 +111,7 @@ impl DeclarationIndex {
 
     /// Index one axiom. Without a literal accessor only annotation
     /// properties are checked.
-    pub(crate) fn observe<L, B>(
+    pub(crate) async fn observe<L, B>(
         &mut self,
         position: AxiomPosition,
         axiom: &Axiom<L, B>,
@@ -132,7 +132,7 @@ impl DeclarationIndex {
             position,
             order: Cell::new(0),
         };
-        uses.axiom(axiom, literal_datatype)
+        uses.axiom(axiom, literal_datatype).await
     }
 
     /// The earliest use of a term that no declaration covers.
@@ -206,7 +206,7 @@ impl Uses<'_> {
         })
     }
 
-    fn axiom<L, B>(
+    async fn axiom<L, B>(
         &self,
         axiom: &Axiom<L, B>,
         literal_datatype: Option<&dyn Fn(&L) -> &str>,
@@ -229,7 +229,7 @@ impl Uses<'_> {
             _ => {}
         }
         if let Some(literal_datatype) = literal_datatype
-            && let Some(exhausted) = self.logical_operands(axiom, literal_datatype)
+            && let Some(exhausted) = self.logical_operands(axiom, literal_datatype).await
         {
             return Err(exhausted);
         }
@@ -249,34 +249,19 @@ impl Uses<'_> {
                 self.note(EntityKind::Datatype, literal_datatype(literal), at);
                 None
             })
-        }) {
+        })
+        .await
+        {
             Some(exhausted) => Err(exhausted),
             None => Ok(()),
         }
     }
 
-    fn logical_operands<L, B>(
+    async fn logical_operands<L, B>(
         &self,
         axiom: &Axiom<L, B>,
         literal_datatype: &dyn Fn(&L) -> &str,
     ) -> Option<Exhausted> {
-        let check_literal = |literal| self.operand(EntityKind::Datatype, literal_datatype(literal));
-        let check_range = |range| {
-            check_range_operands(
-                range,
-                &|range| {
-                    self.visit().or_else(|| {
-                        if let DataRange::Datatype(iri)
-                        | DataRange::DatatypeRestriction { datatype: iri, .. } = range
-                        {
-                            self.note(EntityKind::Datatype, iri.as_str(), None);
-                        }
-                        None
-                    })
-                },
-                &check_literal,
-            )
-        };
         let head = match axiom {
             Axiom::DisjointUnion { class, .. } => self.operand(EntityKind::Class, class.as_str()),
             Axiom::DatatypeDefinition { datatype, .. } => {
@@ -284,26 +269,67 @@ impl Uses<'_> {
             }
             _ => None,
         };
-        head.or_else(|| {
-            check_direct_object_properties(axiom, |property| {
-                self.operand(EntityKind::ObjectProperty, object_iri(property))
-            })
+        if head.is_some() {
+            return head;
+        }
+        if let Some(exhausted) = check_direct_object_properties(axiom, |property| {
+            self.operand(EntityKind::ObjectProperty, object_iri(property))
         })
-        .or_else(|| {
-            check_direct_data_properties(axiom, true, |iri| {
-                self.operand(EntityKind::DataProperty, iri)
-            })
+        .await
+        {
+            return Some(exhausted);
+        }
+        if let Some(exhausted) = check_direct_data_properties(axiom, true, |iri| {
+            self.operand(EntityKind::DataProperty, iri)
         })
-        .or_else(|| {
-            check_axiom_operands(axiom, check_range, check_literal, |class| {
-                self.visit().or_else(|| match class {
-                    ClassExpression::Named(iri) => {
-                        self.note(EntityKind::Class, iri.as_str(), None);
-                        None
-                    }
-                    _ => check_class_properties(class, |kind, iri| self.operand(kind, iri)),
-                })
-            })
+        .await
+        {
+            return Some(exhausted);
+        }
+        let mut operands = OperandUses {
+            uses: self,
+            literal_datatype,
+        };
+        OperandWalk::new(&mut operands).axiom(axiom).await
+    }
+}
+
+/// Notes the terms used by the nested operands of one axiom.
+struct OperandUses<'u, 'i, 'd, L> {
+    uses: &'u Uses<'i>,
+    literal_datatype: &'d dyn Fn(&L) -> &str,
+}
+
+impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for OperandUses<'_, '_, '_, L> {
+    type Found = Exhausted;
+
+    fn class(&mut self, class: &'a ClassExpression<L, B>) -> Option<Exhausted> {
+        self.uses.visit().or_else(|| {
+            if let ClassExpression::Named(iri) = class {
+                self.uses.note(EntityKind::Class, iri.as_str(), None);
+            }
+            None
         })
+    }
+
+    fn class_property(&mut self, kind: EntityKind, iri: &'a str) -> Option<Exhausted> {
+        self.uses.operand(kind, iri)
+    }
+
+    fn range(&mut self, range: &'a DataRange<L>) -> RangeVisit<Exhausted> {
+        if let Some(exhausted) = self.uses.visit() {
+            return RangeVisit::Reject(exhausted);
+        }
+        if let DataRange::Datatype(iri) | DataRange::DatatypeRestriction { datatype: iri, .. } =
+            range
+        {
+            self.uses.note(EntityKind::Datatype, iri.as_str(), None);
+        }
+        RangeVisit::Descend
+    }
+
+    fn literal(&mut self, literal: &'a L) -> Option<Exhausted> {
+        self.uses
+            .operand(EntityKind::Datatype, (self.literal_datatype)(literal))
     }
 }
