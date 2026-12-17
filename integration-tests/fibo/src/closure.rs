@@ -11,9 +11,9 @@ use rdf_structural_model::{Subject, Term, Triple};
 
 use crate::{
     catalog::Catalog,
+    declarations::ClosureDeclarations,
     document::{OntologyFile, ParseFailure},
-    graph::DocumentGraph,
-    vocabulary::{OWL, OWL_IMPORTS, RDF_TYPE, RDFS_DATATYPE},
+    vocabulary::OWL_IMPORTS,
 };
 
 /// The documents of a closure in discovery order, with what the discovery
@@ -24,7 +24,7 @@ pub struct ImportsClosure {
     documents: Vec<OntologyFile>,
     unresolved: BTreeMap<String, u64>,
     failures: Vec<ParseFailure>,
-    typing: DocumentGraph,
+    declarations: ClosureDeclarations,
     distinct_iris: usize,
     triples: u64,
     elapsed: Duration,
@@ -35,7 +35,7 @@ impl ImportsClosure {
     ///
     /// Each document is streamed once: its `owl:imports` targets are
     /// resolved through the catalog, and `rdf:type` triples of named
-    /// entities are kept as the closure's typing context.
+    /// entities are indexed as the closure's declarations.
     pub async fn discover(root: &Path, catalog: &Catalog) -> Self {
         let start = Instant::now();
         let mut queue = VecDeque::from([root.to_path_buf()]);
@@ -47,7 +47,7 @@ impl ImportsClosure {
             documents: Vec::new(),
             unresolved: BTreeMap::new(),
             failures: Vec::new(),
-            typing: DocumentGraph::default(),
+            declarations: ClosureDeclarations::default(),
             distinct_iris: 0,
             triples: 0,
             elapsed: Duration::ZERO,
@@ -63,9 +63,7 @@ impl ImportsClosure {
                     if let Some(import) = Self::import_target(&triple) {
                         imports.push(import);
                     }
-                    if Self::is_entity_typing(&triple) {
-                        closure.typing.insert(triple);
-                    }
+                    closure.declarations.note(&triple);
                 })
                 .await;
             match read {
@@ -96,15 +94,6 @@ impl ImportsClosure {
             }
             _ => None,
         }
-    }
-
-    fn is_entity_typing(triple: &Triple) -> bool {
-        matches!(
-            (triple.subject(), triple.object()),
-            (Subject::Iri(_), Term::Iri(kind))
-                if triple.predicate().as_str() == RDF_TYPE
-                    && (kind.as_str().starts_with(OWL) || kind.as_str() == RDFS_DATATYPE)
-        )
     }
 
     fn note_iris(triple: &Triple, iris: &mut HashSet<String>) {
@@ -141,8 +130,8 @@ impl ImportsClosure {
 
     /// Closure-wide `rdf:type` triples of named entities.
     #[must_use]
-    pub fn typing(&self) -> &DocumentGraph {
-        &self.typing
+    pub fn declarations(&self) -> &ClosureDeclarations {
+        &self.declarations
     }
 
     #[must_use]

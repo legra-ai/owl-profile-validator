@@ -21,20 +21,21 @@ impl ProbeSet {
     }
 
     /// Offer the next axiom to every probe, then drop it.
-    pub fn observe(&mut self, item: &ClosureAxiom) {
+    pub async fn observe(&mut self, item: &ClosureAxiom) {
         let position = AxiomPosition::new(self.next);
         self.next += 1;
         for probe in &mut self.probes {
-            probe.observe(position, item);
+            probe.observe(position, item).await;
         }
     }
 
     /// The verdict of every probe.
-    #[must_use]
-    pub fn finish(self) -> Vec<ProbeReport> {
-        self.probes
-            .into_iter()
-            .map(|probe| probe.finish())
-            .collect()
+    pub async fn finish(self) -> Vec<ProbeReport> {
+        // bounded: one report per check.
+        let mut reports = Vec::with_capacity(self.probes.len());
+        for probe in self.probes {
+            reports.push(probe.finish().await);
+        }
+        reports
     }
 }
