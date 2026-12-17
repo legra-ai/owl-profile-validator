@@ -50,14 +50,14 @@ pub struct ProbeReport {
     pub outcome: Outcome,
 }
 
-/// A boxed future, so that probes of different types share one list.
-pub type ProbeFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
+/// A boxed `Send` future, so that probes of different types share one list.
+pub type ProbeFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// An observer of the closure, fed one axiom at a time.
 ///
 /// Both steps are asynchronous and awaited by the caller: a check may consult
 /// a store or index that has to load data before it can answer.
-pub trait Probe {
+pub trait Probe: Send {
     /// Observe the next axiom; a probe that has decided ignores it.
     fn observe<'a>(
         &'a mut self,
