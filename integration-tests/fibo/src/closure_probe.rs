@@ -5,6 +5,7 @@
 
 use std::fmt;
 
+use futures_executor::block_on;
 use owl_profile_validator::{AxiomPosition, ClosureCheck};
 use owl_structural_model::Axiom;
 
@@ -60,12 +61,10 @@ where
             observed: 0,
             failure: None,
             observe: |check, position, item| {
-                check
-                    .observe(position, item.axiom())
-                    .map_err(|error| summarize(&error))
+                block_on(check.observe(position, item.axiom())).map_err(|error| summarize(&error))
             },
             decided: C::is_decided,
-            finish: |check| Self::outcome(check.finish()),
+            finish: |check| Self::outcome(block_on(check.finish())),
         })
     }
 }
@@ -90,12 +89,10 @@ impl ScopedProbe {
             observed: 0,
             failure: None,
             observe: |check, position, item| {
-                check
-                    .observe(position, item)
-                    .map_err(|error| summarize(&error))
+                block_on(check.observe(position, item)).map_err(|error| summarize(&error))
             },
             decided: C::is_decided,
-            finish: |check| ClosureProbe::<C>::outcome(check.finish()),
+            finish: |check| ClosureProbe::<C>::outcome(block_on(check.finish())),
         })
     }
 }

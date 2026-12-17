@@ -14,8 +14,8 @@ its package contents and its CI test job do not build it.
 
 ```sh
 cd integration-tests/fibo
-/usr/bin/time -l cargo test --release --locked -- --ignored --nocapture   # macOS
-/usr/bin/time -v cargo test --release --locked -- --ignored --nocapture   # Linux
+/usr/bin/time -l cargo test --release -- --ignored --nocapture   # macOS
+/usr/bin/time -v cargo test --release -- --ignored --nocapture   # Linux
 ```
 
 The first run downloads the pinned FIBO commit (about 65 MB) into
@@ -43,12 +43,6 @@ test itself also prints the process's peak resident set size, read with
 
 ## Known gaps
 
-- `rdf-xml-codec` 0.0.4 refuses any DTD, and every FIBO file declares its
-  namespaces as internal entities. The harness expands plain quoted
-  internal entities itself (`src/dtd.rs`) and reports how many documents
-  needed it.
-- `rdf-xml-codec` 0.0.4 does not compile against `iri-namespace` 0.2.26;
-  `Cargo.lock` pins 0.2.25, so run with `--locked`.
 - `owl-rdf-mapping` has no ontology-loading phase that selects main triples
   and no reverse mapping of ontology headers or ontology annotations. The
   harness offers every named-subject triple and every n-ary blank-node

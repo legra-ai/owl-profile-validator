@@ -27,11 +27,6 @@ impl FiboRun {
         writeln!(f, "distinct IRIs: {}", closure.distinct_iris())?;
         writeln!(f, "entity typing triples: {}", closure.typing().len())?;
         writeln!(f, "discovery pass: {:.2?}", closure.elapsed())?;
-        writeln!(
-            f,
-            "documents needing harness DTD entity expansion: {}",
-            closure.expanded_dtds()
-        )?;
         writeln!(f, "parse failures: {}", closure.failures().len())?;
         for failure in closure.failures() {
             writeln!(

@@ -1,5 +1,9 @@
 //! Every closure check and per-axiom check of the validator, as probes.
+//!
+//! The checks are async but do no I/O; each call is driven to completion
+//! in place so its time is measured inside the check.
 
+use futures_executor::block_on;
 use owl_profile_validator::{
     AnnotationPropertyDeclarationCoverage, AnonymousIndividualForest, AnonymousIndividualGraph,
     AnonymousOperands, DatatypeAdmission, DatatypeDefinitionOrder, DatatypeDefinitions,
@@ -99,7 +103,7 @@ fn rule_probes() -> Vec<Box<dyn Probe>> {
             "check_axiom_literal_lexical_forms (ill-typed)",
             Scope::Dl,
             Box::new(|axiom| {
-                check_axiom_literal_lexical_forms(axiom)
+                block_on(check_axiom_literal_lexical_forms(axiom))
                     .ok()
                     .flatten()
                     .map(|v| summarize(&v))
@@ -109,7 +113,7 @@ fn rule_probes() -> Vec<Box<dyn Probe>> {
             "check_axiom_literal_lexical_forms (undecided)",
             Scope::Dl,
             Box::new(|axiom| {
-                check_axiom_literal_lexical_forms(axiom)
+                block_on(check_axiom_literal_lexical_forms(axiom))
                     .err()
                     .map(|v| summarize(&v))
             }),
@@ -117,32 +121,36 @@ fn rule_probes() -> Vec<Box<dyn Probe>> {
         AxiomRule::boxed(
             "check_top_data_property_usage",
             Scope::Dl,
-            Box::new(|axiom| check_top_data_property_usage(axiom).map(|v| summarize(&v))),
+            Box::new(|axiom| block_on(check_top_data_property_usage(axiom)).map(|v| summarize(&v))),
         ),
         AxiomRule::boxed(
             "check_el_class_expressions",
             Scope::Profile(Profile::El),
-            Box::new(|axiom| check_el_class_expressions(axiom).map(|v| summarize(&v))),
+            Box::new(|axiom| block_on(check_el_class_expressions(axiom)).map(|v| summarize(&v))),
         ),
         AxiomRule::boxed(
             "check_el_axiom_object_properties",
             Scope::Profile(Profile::El),
-            Box::new(|axiom| check_el_axiom_object_properties(axiom).map(|v| summarize(&v))),
+            Box::new(|axiom| {
+                block_on(check_el_axiom_object_properties(axiom)).map(|v| summarize(&v))
+            }),
         ),
         AxiomRule::boxed(
             "check_ql_class_positions",
             Scope::Profile(Profile::Ql),
-            Box::new(|axiom| check_ql_class_positions(axiom).map(|v| summarize(&v))),
+            Box::new(|axiom| block_on(check_ql_class_positions(axiom)).map(|v| summarize(&v))),
         ),
         AxiomRule::boxed(
             "check_rl_class_positions",
             Scope::Profile(Profile::Rl),
-            Box::new(|axiom| check_rl_class_positions(axiom).map(|v| summarize(&v))),
+            Box::new(|axiom| block_on(check_rl_class_positions(axiom)).map(|v| summarize(&v))),
         ),
         AxiomRule::boxed(
             "check_rl_predefined_properties",
             Scope::Profile(Profile::Rl),
-            Box::new(|axiom| check_rl_predefined_properties(axiom).map(|v| summarize(&v))),
+            Box::new(|axiom| {
+                block_on(check_rl_predefined_properties(axiom)).map(|v| summarize(&v))
+            }),
         ),
     ];
     for profile in PROFILES {
@@ -157,39 +165,44 @@ fn profile_rules(profile: Profile) -> Vec<Box<dyn Probe>> {
         AxiomRule::boxed(
             "check_axiom_form",
             scope,
-            Box::new(move |axiom| check_axiom_form(profile, axiom).map(|v| summarize(&v))),
+            Box::new(move |axiom| {
+                block_on(check_axiom_form(profile, axiom)).map(|v| summarize(&v))
+            }),
         ),
         AxiomRule::boxed(
             "check_axiom_data_ranges",
             scope,
-            Box::new(move |axiom| check_axiom_data_ranges(profile, axiom).map(|v| summarize(&v))),
+            Box::new(move |axiom| {
+                block_on(check_axiom_data_ranges(profile, axiom)).map(|v| summarize(&v))
+            }),
         ),
         AxiomRule::boxed(
             "check_assertion_individuals",
             scope,
             Box::new(move |axiom| {
-                check_assertion_individuals(profile, axiom).map(|v| summarize(&v))
+                block_on(check_assertion_individuals(profile, axiom)).map(|v| summarize(&v))
             }),
         ),
         AxiomRule::boxed(
             "check_axiom_literal_datatypes",
             scope,
             Box::new(move |axiom| {
-                check_axiom_literal_datatypes(profile, axiom).map(|v| summarize(&v))
+                block_on(check_axiom_literal_datatypes(profile, axiom)).map(|v| summarize(&v))
             }),
         ),
         AxiomRule::boxed(
             "check_datatype_declaration",
             scope,
             Box::new(move |axiom| {
-                check_datatype_declaration(profile, axiom).map(|v| summarize(&v))
+                block_on(check_datatype_declaration(profile, axiom)).map(|v| summarize(&v))
             }),
         ),
         AxiomRule::boxed(
             "check_annotation_anonymous_individuals",
             scope,
             Box::new(move |axiom| {
-                check_annotation_anonymous_individuals(profile, axiom).map(|v| summarize(&v))
+                block_on(check_annotation_anonymous_individuals(profile, axiom))
+                    .map(|v| summarize(&v))
             }),
         ),
     ]

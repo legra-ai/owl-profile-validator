@@ -9,7 +9,6 @@ mod compact;
 mod context;
 mod decode;
 mod document;
-mod dtd;
 mod graph;
 mod item;
 mod probe;
