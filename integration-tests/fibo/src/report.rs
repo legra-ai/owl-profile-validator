@@ -21,6 +21,15 @@ impl FiboRun {
         let closure = &self.closure;
         writeln!(f, "FIBO tree: {}", self.tree.display())?;
         writeln!(f, "root document: {}", self.root.display())?;
+        if let Some(merged) = &self.merged {
+            writeln!(
+                f,
+                "merged file: {} (not pinned)",
+                merged.url.unwrap_or("supplied by FIBO_QUICKSTART_FILE")
+            )?;
+            writeln!(f, "merged file size: {} bytes", merged.bytes)?;
+            writeln!(f, "merged file sha256: {}", merged.sha256)?;
+        }
         writeln!(f, "catalog entries: {}", self.catalog_entries)?;
         writeln!(f, "documents in closure: {}", closure.documents().len())?;
         writeln!(f, "triples: {}", closure.triples())?;

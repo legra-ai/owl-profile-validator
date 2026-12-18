@@ -1,4 +1,5 @@
-//! One RDF/XML ontology document of the closure, parsed by `rdf-xml-codec`.
+//! One ontology document of the closure: RDF/XML parsed by `rdf-xml-codec`, or
+//! Turtle parsed by `rdf-turtle-codec`, chosen by the file extension.
 
 use std::{
     num::NonZeroUsize,
@@ -7,7 +8,8 @@ use std::{
 
 use iri_rfc3987::Iri;
 use owl_profile_validator::DocumentId;
-use rdf_structural_model::Triple;
+use rdf_structural_model::{DatasetItem, Triple};
+use rdf_turtle_codec::{RdfVersion, ReadLimits, Syntax, TurtleReader};
 use rdf_xml_codec::{Config, RdfXmlReader};
 use tokio::{fs::File, io::BufReader};
 
@@ -33,6 +35,13 @@ pub struct Parsed {
     pub triples: u64,
 }
 
+/// The longest Turtle token or resolved IRI accepted: FIBO's longest
+/// literals are definitions of a few KiB.
+const TURTLE_TOKEN_BYTES: NonZeroUsize = NonZeroUsize::new(1 << 20).unwrap();
+
+/// The number of prefix bindings one Turtle document may declare.
+const TURTLE_PREFIXES: usize = 4096;
+
 impl OntologyFile {
     #[must_use]
     pub fn new(id: DocumentId, path: PathBuf) -> Self {
@@ -49,18 +58,32 @@ impl OntologyFile {
         &self.path
     }
 
+    fn is_turtle(&self) -> bool {
+        self.path
+            .extension()
+            .is_some_and(|extension| extension == "ttl")
+    }
+
+    fn scope(&self) -> Result<Iri<String>, String> {
+        Iri::parse_owned(format!("urn:fibo-closure:document:{}", self.id.index()))
+            .map_err(|e| format!("blank-node scope: {e:?}"))
+    }
+
+    fn base(&self) -> Result<Iri<String>, String> {
+        Iri::parse_owned(format!("file://{}", self.path.display()))
+            .map_err(|e| format!("{}: base IRI: {e:?}", self.path.display()))
+    }
+
     fn config(&self, size: usize) -> Result<Config, String> {
-        let scope = Iri::parse_owned(format!("urn:fibo-closure:document:{}", self.id.index()))
-            .map_err(|e| format!("blank-node scope: {e:?}"))?;
-        let base = Iri::parse_owned(format!("file://{}", self.path.display()))
-            .map_err(|e| format!("{}: base IRI: {e:?}", self.path.display()))?;
+        let scope = self.scope()?;
+        let base = self.base()?;
         let budget = NonZeroUsize::new(size.max(1)).ok_or("empty budget")?;
         Ok(Config::new(scope, base, budget))
     }
 
     /// Pull every triple of the document into `each`, one at a time, and
-    /// return the triple count. The file is streamed; its internal DTD
-    /// entities are expanded by the codec.
+    /// return the triple count. The file is streamed; the internal DTD
+    /// entities of an RDF/XML document are expanded by the codec.
     ///
     /// Triples delivered before a failure stay delivered; the failure names
     /// how many there were.
@@ -68,7 +91,53 @@ impl OntologyFile {
     /// # Errors
     ///
     /// Returns the I/O or parse failure.
-    pub async fn read(&self, mut each: impl FnMut(Triple)) -> Result<Parsed, ParseFailure> {
+    pub async fn read(&self, each: impl FnMut(Triple)) -> Result<Parsed, ParseFailure> {
+        if self.is_turtle() {
+            self.read_turtle(each).await
+        } else {
+            self.read_rdf_xml(each).await
+        }
+    }
+
+    async fn read_turtle(&self, mut each: impl FnMut(Triple)) -> Result<Parsed, ParseFailure> {
+        let fail = |triples, error: String| ParseFailure {
+            path: self.path.clone(),
+            triples,
+            error,
+        };
+        let file = File::open(&self.path)
+            .await
+            .map_err(|e| fail(0, e.to_string()))?;
+        let scope = self.scope().map_err(|e| fail(0, e))?;
+        let base = self.base().map_err(|e| fail(0, e))?;
+        let limits = ReadLimits {
+            token_bytes: TURTLE_TOKEN_BYTES,
+            prefixes: TURTLE_PREFIXES,
+        };
+        let mut reader = TurtleReader::new(
+            BufReader::new(file),
+            Syntax::Turtle,
+            RdfVersion::V11,
+            scope,
+            limits,
+        )
+        .with_base(base)
+        .map_err(|e| fail(0, e.to_string()))?;
+        let mut triples = 0;
+        loop {
+            match reader.next_item().await {
+                Ok(Some(DatasetItem::Quad(quad))) => {
+                    triples += 1;
+                    each(quad.into_parts().0);
+                }
+                Ok(Some(_)) => {}
+                Ok(None) => return Ok(Parsed { triples }),
+                Err(error) => return Err(fail(triples, error.to_string())),
+            }
+        }
+    }
+
+    async fn read_rdf_xml(&self, mut each: impl FnMut(Triple)) -> Result<Parsed, ParseFailure> {
         let fail = |triples, error: String| ParseFailure {
             path: self.path.clone(),
             triples,

@@ -18,6 +18,8 @@ owl-profile-validator = { path = "../.." }
 owl-rdf-mapping = "0.0.22"
 owl-structural-model = "2.3.29"
 quick-xml = "0.42"
-rdf-structural-model = "0.7.32"
+rdf-structural-model = "0.7.33"
+rdf-turtle-codec = "0.0.9"
 rdf-xml-codec = "0.0.7"
-tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "rt-multi-thread"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt", "rt-multi-thread"] }
