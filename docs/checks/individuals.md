@@ -27,6 +27,41 @@ admits them, so these checks never report for RL.
 Anonymous individuals inside class expressions are covered by the
 [profile grammar checks](profile-grammar.md).
 
+### Why annotations are included
+
+**Rule:** in EL and QL an anonymous individual may not appear in an
+annotation either — not as the thing an annotation is about (its *subject*)
+and not as its value.
+
+An annotation is a note attached to something, such as a label or a comment.
+It has no effect on reasoning, so it is fair to ask why the profiles would
+restrict it. They do, in two places:
+
+- The prose is unqualified: "OWL 2 EL does not support anonymous individuals"
+  ([§2.2.1](https://www.w3.org/TR/owl2-profiles/#Entities)), and the same
+  sentence for QL ([§3.2.1](https://www.w3.org/TR/owl2-profiles/#Entities_2)).
+- The complete grammars of EL
+  ([§6.1](https://www.w3.org/TR/owl2-profiles/#OWL_2_EL_2)) and QL
+  ([§6.2](https://www.w3.org/TR/owl2-profiles/#OWL_2_QL_2)) take the
+  annotation rules unchanged from the
+  [Structural Specification §13.1](https://www.w3.org/TR/owl2-syntax/#General_Definitions),
+  including `AnnotationSubject := IRI | AnonymousIndividual` and
+  `AnnotationValue := AnonymousIndividual | IRI | Literal`. But they leave out
+  the one rule that says what an anonymous individual looks like,
+  `AnonymousIndividual := nodeID`. The RL grammar
+  ([§6.3](https://www.w3.org/TR/owl2-profiles/#OWL_2_RL_2)) keeps that rule.
+  Without it, there is no way to write an anonymous individual anywhere in an
+  EL or QL ontology.
+
+One caveat, stated plainly: §2.2.1 and §3.2.1 on their own only replace the
+rule `Individual := NamedIndividual`, and annotation subjects and values do
+not go through `Individual`. Read alone, those sections would leave
+annotations untouched. This library follows the complete grammars and the
+unqualified prose, which agree with each other.
+
+Two groups of approved W3C test cases carry labels that say otherwise; see
+[W3C test cases with a wrong profile label](../standards.md#w3c-test-cases-with-a-wrong-profile-label).
+
 ## OWL 2 DL rules (global)
 
 [Structural Specification §11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure)

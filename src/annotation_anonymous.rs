@@ -34,7 +34,11 @@ pub struct OntologyAnnotationAnonymousViolation<'a, L = OwlLiteral, B = BlankNod
 
 impl Profile {
     /// OWL 2 Profiles §2.2.1 and §3.2.1: "does not support anonymous
-    /// individuals". RL (§6.3) admits them.
+    /// individuals". The complete grammars of §6.1 and §6.2 keep
+    /// `AnnotationSubject` and `AnnotationValue` from Structural
+    /// Specification §13.1 but have no `AnonymousIndividual := nodeID`
+    /// production, so the exclusion reaches annotations. RL (§6.3) has the
+    /// production and admits them.
     const fn excludes_anonymous_individuals(self) -> bool {
         matches!(self, Self::El | Self::Ql)
     }

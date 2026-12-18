@@ -71,10 +71,13 @@ test file in `tests/` that pins it.
 | [Profiles §§2.2.1, 3.2.1](https://www.w3.org/TR/owl2-profiles/#Entities) no anonymous individuals in EL and QL | `check_assertion_individuals`, `check_annotation_anonymous_individuals`, `check_ontology_annotation_anonymous_individuals`, `check_el_class_expressions` | `assertion_individuals.rs`, `annotation_anonymous_individuals.rs` |
 | [Profiles §4.2.1](https://www.w3.org/TR/owl2-profiles/#Entities_3) RL top and bottom properties | `check_rl_predefined_properties` | `rl_properties.rs`, `top_data_property.rs` |
 
-Known abstention: OWL 2 QL irreflexivity, because the
+OWL 2 QL irreflexivity: the
 [feature overview](https://www.w3.org/TR/owl2-profiles/#Feature_Overview_2)
 includes it and the [axiom grammar](https://www.w3.org/TR/owl2-profiles/#Axioms_2)
-omits it.
+omits it. The grammar defines the profile, so `check_axiom_form` reports
+`IrreflexiveObjectProperty` for QL. Approved W3C test cases whose profile
+labels disagree with the grammar are listed in
+[Standards and limits](docs/standards.md#w3c-test-cases-with-a-wrong-profile-label).
 
 ## Related projects
 

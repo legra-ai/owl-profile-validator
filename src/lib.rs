@@ -35,8 +35,11 @@ pub struct AxiomFormViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 /// Check the top-level axiom production and the QL subproperty-chain condition.
 ///
 /// Screens explicit outer form exclusions from OWL 2 Profiles (Second Edition)
-/// sections 2.2.5, 3.2.5, and 4.2.5. The QL overview includes irreflexivity,
-/// while the grammar omits it. This check abstains on that form for QL.
+/// sections 2.2.5, 3.2.5, and 4.2.5. The QL feature overview (section 3.1)
+/// lists irreflexive properties as supported, while the `ObjectPropertyAxiom`
+/// production of section 3.2.5 and the complete grammar of section 6.2 omit
+/// `IrreflexiveObjectProperty`. The grammar defines the profile, so this
+/// check excludes that form from QL.
 /// Operand expressions, datatype and entity restrictions, and ontology-wide
 /// conditions require separate checks.
 pub async fn check_axiom_form<L, B>(
@@ -71,6 +74,7 @@ pub async fn check_axiom_form<L, B>(
                 | FunctionalObjectProperty
                 | HasKey
                 | InverseFunctionalObjectProperty
+                | IrreflexiveObjectProperty
                 | NegativeDataPropertyAssertion
                 | NegativeObjectPropertyAssertion
                 | SameIndividual
