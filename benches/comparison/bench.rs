@@ -14,6 +14,9 @@
 //! `BENCH_CLASSES` sets the ontology size; without `--bench` a small corpus
 //! runs as a smoke test. `BENCH_RESULTS=<path>` also writes the measurements
 //! as TSV for `competitor_watch.py`.
+//!
+//! The file is not named `main.rs`, so the validator's own package does not
+//! discover it as one of its benchmarks.
 
 mod corpus;
 mod horned;
