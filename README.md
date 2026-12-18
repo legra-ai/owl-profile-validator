@@ -36,7 +36,10 @@ check is also public on its own: a local check is an `async` function over one
 axiom, a global rule is a check value with a work budget that streams the
 closure. **An empty result from one check does not mean the ontology fits a
 profile**; the scan's verdict does. The library never reads files or follows
-imports itself — that is your code's job.
+imports itself. Your code does that, or a registry does:
+`MembershipScan::scan_resolution` validates a closure that
+[`owl-ontology-pool`](https://crates.io/crates/owl-ontology-pool) loaded from
+files ([how](docs/getting-started.md#validating-ontologies-loaded-from-files)).
 
 ## Specification audit
 

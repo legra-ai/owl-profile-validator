@@ -79,8 +79,10 @@ are in the [OWL 2 Structural Specification](https://www.w3.org/TR/owl2-syntax/).
 
 An ontology can **import** other ontologies. The **imports closure** is the
 ontology plus everything it imports, directly or indirectly. Global rules apply
-to the whole closure. This library does not load files or follow imports: you
-collect the closure and pass all its axioms in.
+to the whole closure. This library itself does not load files or follow
+imports: you collect the closure and pass it in, or you let a registry load
+it from files (see
+[Getting started](getting-started.md#validating-ontologies-loaded-from-files)).
 
 ## Work budgets
 

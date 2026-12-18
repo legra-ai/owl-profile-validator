@@ -93,9 +93,10 @@ to this target, or covered by another check.
 
 An ontology usually imports other ontologies. The ontology plus everything it
 imports, directly or indirectly, is its **imports closure**; the rules apply
-to all of it. The library does not read files or follow imports. Your code
-does that and streams the result as `ClosureItem`s, one ontology document
-after another:
+to all of it. The library itself does not read files or follow imports. Your
+code does that and streams the result as `ClosureItem`s, one ontology
+document after another (or let a registry do it: see
+[Validating ontologies loaded from files](#validating-ontologies-loaded-from-files)):
 
 | `ClosureItem` | When |
 | --- | --- |
@@ -138,6 +139,65 @@ is never flooded and a huge closure costs no more memory than a small one.
 If your code produces the items in a loop instead of a stream, call
 `scan.observe(&item, &mut sink).await` for each one and
 `scan.finish(&mut sink).await` at the end.
+
+### Validating ontologies loaded from files
+
+This library does not open files. Two companion crates do, and the scan can
+read straight from them:
+
+- [`owl-ontology-pool`](https://crates.io/crates/owl-ontology-pool) finds an
+  ontology's file, finds the files of everything it imports, and reads them
+  (Functional-Style Syntax, OWL/XML, RDF/XML, Turtle, N-Triples, JSON-LD).
+- A **registry** works out which files belong to the imports closure. A
+  **pool** holds what has been read, within a memory budget you set. When the
+  budget is full, the pool drops an ontology it is not using and reads it
+  again later if needed.
+
+```sh
+cargo add owl-ontology-pool
+```
+
+```rust
+use owl_ontology_pool::{InProcessPool, LocalLoader, MemoryBudget, SessionRegistry};
+use owl_profile_validator::{
+    CheckBudget, DiscardViolations, MembershipScan, Profile, Target, Verdict,
+};
+use owl_structural_model::{ImportIri, OntologyRegistry};
+
+/// Is the ontology named `root`, found under `directory`, in OWL 2 EL?
+async fn is_it_el(
+    directory: &std::path::Path,
+    root: ImportIri,
+) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+    // One pool for the program; at most 256 MiB of ontologies in memory.
+    let pool = InProcessPool::new(MemoryBudget::mebibytes(256));
+    let loader = LocalLoader::builder().directory(directory).build();
+    let registry = SessionRegistry::builder(pool, loader).build();
+
+    // Find the root's file and the files of everything it imports.
+    let resolution = registry.resolve(&root).await?;
+
+    // Read them one at a time, imported ontologies first, and check them.
+    let scan = MembershipScan::new(Target::Profile(Profile::El), CheckBudget::UNLIMITED);
+    let verdict = scan
+        .scan_resolution(&registry, &resolution, &mut DiscardViolations)
+        .await?;
+    Ok(matches!(verdict, Verdict::Member(_)))
+}
+```
+
+`scan_resolution` does what the previous section describes, for you: for each
+document it sends the ontology header, the ontology's own annotations and
+the axioms into the scan, then lets the pool drop the document. Only one
+document needs to be in memory at a time, so a closure far larger than the
+budget can be validated.
+
+If a file cannot be read, has changed since `resolve`, or an import is
+missing, you get an error, never a verdict. `scan_resolution` works with any
+registry that implements the `OntologyRegistry` trait of
+`owl-structural-model`; `owl-ontology-pool` is the ready-made one. The site of
+a violation names its document by position: `DocumentId::new(n)` is the
+`n`-th ontology of `resolution.graph().components_in_dependency_order()`.
 
 ### Where the violations go: a sink
 

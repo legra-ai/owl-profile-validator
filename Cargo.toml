@@ -23,10 +23,13 @@ include = [
 [dependencies]
 futures-core = "0.3"
 iri-rfc3987 = "0.3.22"
-owl-structural-model = "2.3.34"
+owl-structural-model = "2.3.35"
 rdf-reasoning = "2.23.13"
 rdf-structural-model = "0.7.32"
 
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false }
+# The reference registry and pool, for tests of `scan_resolution` only.
+owl-ontology-pool = "0.0.6"
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }

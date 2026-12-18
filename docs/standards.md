@@ -13,7 +13,14 @@ permalink: /standards/
 
 ## What this library does not do
 
-- **Read files or follow imports.** You supply the axioms and the imports closure.
+- **Read files or follow imports itself.** The library has no file or network
+  code. `MembershipScan::scan_resolution` reads a closure through the registry
+  and pool contracts of `owl-structural-model`; the
+  [`owl-ontology-pool`](https://crates.io/crates/owl-ontology-pool) crate
+  implements them for local files and resolves imports. See
+  [Validating ontologies loaded from files](getting-started.md#validating-ontologies-loaded-from-files).
+  Without a registry, you supply the ontology annotations, the axioms and the
+  imports closure yourself.
 - **Reason.** It checks structure, not what a reasoner would conclude. Inference
   conformance has separate acceptance tests.
 - **Promise profile membership from one check.** A single check judges a
@@ -61,6 +68,7 @@ These are implementation targets; conformance is reported with test evidence.
 | Crate | Purpose |
 | --- | --- |
 | [owl-structural-model](https://legra-ai.github.io/owl-structural-model/) | The axiom model this library checks |
+| [owl-ontology-pool](https://crates.io/crates/owl-ontology-pool) | Loads ontologies and their imports from files, within a memory budget |
 | [owl-functional-codec](https://legra-ai.github.io/owl-functional-codec/) | OWL functional syntax |
 | [owl-xml-codec](https://legra-ai.github.io/owl-xml-codec/) | OWL/XML |
 | [owl-manchester-codec](https://legra-ai.github.io/owl-manchester-codec/) | Manchester syntax |
