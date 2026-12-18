@@ -18,22 +18,25 @@ breaks the rule, so you can fix it or decide which profile fits your data.
 | If you want to… | Read |
 | --- | --- |
 | Understand the terms (ontology, axiom, profile, imports closure) | [OWL concepts in plain language](docs/concepts.md) |
-| Call the library from Rust | [Getting started](docs/getting-started.md) |
-| See what is checked and which function to use | [The checks](docs/checks/README.md) |
+| Ask "is this ontology in EL, QL or RL?" from Rust | [Getting started](docs/getting-started.md) — one type, `MembershipScan`, runs every check and returns the verdict |
+| See what is checked, and run a single check yourself | [The checks](docs/checks/README.md) |
 | Know which standards this follows and what it does *not* promise | [Standards and limits](docs/standards.md) |
 
 ## In one paragraph
 
-Every check is `async`, because the ontologies being checked may not fit in
-memory and any step may have to wait for data to be loaded again. A local
-check is an `async` function: hand it one axiom and it returns nothing
-when it finds no problem, or a diagnostic that borrows the offending part of
-that axiom. A global rule is a check value with a work budget that pulls the
-whole closure, imported axioms included, from an asynchronous stream one axiom
-at a time, keeps state per name rather than the axioms, and reports an owned
-diagnostic naming the offending axiom by its position in the stream. **An empty result from one check does not mean the ontology
-fits a profile**: profile membership needs every check to pass. The library
-never reads files or follows imports itself — that is your code's job.
+`MembershipScan` answers the whole question. Give it a target (EL, QL, RL or
+OWL 2 DL) and the ontology together with everything it imports, as an
+asynchronous stream, one ontology document after another. It runs every check
+of that target in a single pass and returns one of three verdicts: **member**,
+**not a member**, or **undecided** when a check could not finish — never a
+quiet "yes". The ontologies being checked may not fit in memory, so nothing is
+kept: each axiom is checked and dropped, and each violation is handed to a
+sink you supply, which names the check, the document and the axiom. Every
+check is also public on its own: a local check is an `async` function over one
+axiom, a global rule is a check value with a work budget that streams the
+closure. **An empty result from one check does not mean the ontology fits a
+profile**; the scan's verdict does. The library never reads files or follows
+imports itself — that is your code's job.
 
 ## Specification audit
 

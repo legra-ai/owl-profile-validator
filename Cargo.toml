@@ -9,7 +9,16 @@ license = "Apache-2.0"
 readme = "README.md"
 keywords = ["owl", "owl2", "ontology", "profiles", "validation"]
 categories = ["science"]
-include = ["/src", "/tests", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
+# `tests/check_registry.rs` compares `docs/checks/README.md` with the registry.
+include = [
+    "/src",
+    "/tests",
+    "/docs/checks/README.md",
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/README.md",
+    "/LICENSE",
+]
 
 [dependencies]
 futures-core = "0.3"

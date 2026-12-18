@@ -5,16 +5,16 @@ use std::{
     time::{Duration, Instant},
 };
 
+use owl_profile_validator::CheckBudget;
+
 use crate::{
     catalog::Catalog,
     closure::ImportsClosure,
     decode::DecodeReport,
-    probe::ProbeReport,
-    probe_set::ProbeSet,
+    membership::{GENEROUS_BUDGET, TargetReport, TargetScans},
     quickstart::{MergedFile, Quickstart},
     rss::PeakRss,
     source::FiboRelease,
-    suite,
 };
 
 /// Where the documents of a run come from.
@@ -42,7 +42,7 @@ pub enum Source {
 pub struct RunConfig {
     pub source: Source,
     pub cache: PathBuf,
-    pub budget: usize,
+    pub budget: CheckBudget,
 }
 
 impl RunConfig {
@@ -58,7 +58,7 @@ impl RunConfig {
                     .map_or_else(|| PathBuf::from("AboutFIBOProd.rdf"), PathBuf::from),
             },
             cache: cache.to_path_buf(),
-            budget: suite::GENEROUS_BUDGET,
+            budget: GENEROUS_BUDGET,
         }
     }
 
@@ -72,7 +72,7 @@ impl RunConfig {
                 file: std::env::var_os("FIBO_QUICKSTART_FILE").map(PathBuf::from),
             },
             cache: cache.to_path_buf(),
-            budget: suite::GENEROUS_BUDGET,
+            budget: GENEROUS_BUDGET,
         }
     }
 }
@@ -159,18 +159,20 @@ pub struct FiboRun {
     pub catalog_entries: usize,
     pub closure: ImportsClosure,
     pub decode: DecodeReport,
-    pub probes: Vec<ProbeReport>,
+    /// One report per target, in `Target::ALL` order.
+    pub targets: Vec<TargetReport>,
     pub peaks: Phases,
     pub total: Duration,
 }
 
 impl FiboRun {
-    /// Acquire the documents, discover the closure, then stream its axioms once
-    /// through every check.
+    /// Acquire the documents, discover the closure, then stream its items once
+    /// through the validator's scan of every target.
     ///
     /// # Errors
     ///
-    /// Returns a description of an acquisition or catalog failure.
+    /// Returns a description of an acquisition or catalog failure, or of a
+    /// closure the scans refuse.
     pub async fn execute(config: RunConfig) -> Result<Self, String> {
         let start = Instant::now();
         let Acquired {
@@ -182,9 +184,11 @@ impl FiboRun {
         let root = tree.join(&relative_root);
         let closure = ImportsClosure::discover(&root, &catalog).await;
         let after_discovery = PeakRss::now().map_err(|e| e.to_string())?;
-        let mut probes = ProbeSet::new(suite::probes(config.budget));
-        let decode = DecodeReport::decode(&closure, &mut probes).await;
-        let probes = probes.finish().await;
+        let mut scans = TargetScans::new(config.budget);
+        let decode = DecodeReport::decode(&closure, &mut scans)
+            .await
+            .map_err(|error| format!("the closure is not scannable: {error}"))?;
+        let targets = scans.finish().await;
         let after_checks = PeakRss::now().map_err(|e| e.to_string())?;
         Ok(Self {
             tree,
@@ -193,7 +197,7 @@ impl FiboRun {
             catalog_entries: catalog.len(),
             closure,
             decode,
-            probes,
+            targets,
             peaks: Phases {
                 after_discovery,
                 after_checks,

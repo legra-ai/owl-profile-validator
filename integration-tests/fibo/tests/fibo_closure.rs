@@ -20,7 +20,10 @@ async fn fibo_closure_streams_through_every_check() {
         "no documents discovered"
     );
     assert!(run.decode.axioms > 0, "no axioms decoded");
-    let stuck: Vec<_> = run.without_verdict().map(|probe| probe.name).collect();
+    let stuck: Vec<_> = run
+        .without_verdict()
+        .map(|(target, check)| format!("{target}: {}", check.name()))
+        .collect();
     assert!(stuck.is_empty(), "checks without a verdict: {stuck:?}");
 }
 
@@ -38,6 +41,9 @@ async fn fibo_quickstart_streams_through_every_check() {
         "the Quickstart file did not parse completely"
     );
     assert!(run.decode.axioms > 0, "no axioms decoded");
-    let stuck: Vec<_> = run.without_verdict().map(|probe| probe.name).collect();
+    let stuck: Vec<_> = run
+        .without_verdict()
+        .map(|(target, check)| format!("{target}: {}", check.name()))
+        .collect();
     assert!(stuck.is_empty(), "checks without a verdict: {stuck:?}");
 }

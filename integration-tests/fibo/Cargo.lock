@@ -423,7 +423,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.13"
+version = "0.0.17"
 dependencies = [
  "futures-core",
  "iri-rfc3987",
@@ -451,9 +451,9 @@ dependencies = [
 
 [[package]]
 name = "owl-rdf-mapping"
-version = "0.0.22"
+version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56ac7092ad98945f27b9095a60efcd9c22ac5c6a4bb0c7f43494abc840690d62"
+checksum = "97c8f120205f123ab5e7514cf1e904290b85d5dbdbb8a9681c6c0f72867a1be3"
 dependencies = [
  "async-fs-io",
  "blake3",
@@ -475,10 +475,11 @@ dependencies = [
 
 [[package]]
 name = "owl-structural-model"
-version = "2.3.30"
+version = "2.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a2c0c53e0a008217f71b17c4b2b293387868a1cf16da11857d22fd35fba120f"
+checksum = "a43c5ded35ba70d50ff72e2341b008ad2364d6ed97046377af95c2d8a068009d"
 dependencies = [
+ "futures-core",
  "iri-rfc3987",
  "rdf-structural-model",
  "rhusky",
