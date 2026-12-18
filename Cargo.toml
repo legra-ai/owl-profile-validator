@@ -14,7 +14,7 @@ include = ["/src", "/tests", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICEN
 [dependencies]
 futures-core = "0.3"
 iri-rfc3987 = "0.3.22"
-owl-structural-model = "2.3.29"
+owl-structural-model = "2.3.34"
 rdf-reasoning = "2.23.13"
 rdf-structural-model = "0.7.32"
 

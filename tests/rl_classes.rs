@@ -114,9 +114,12 @@ async fn data_maximum_checks_the_cardinality_in_class_assertions() {
         class: ClassExpression::DataMaxCardinality {
             property: iri("urn:data"),
             cardinality: Cardinality::from(maximum),
-            range: owl_structural_model::DataRange::<()>::Datatype(iri(
-                "http://www.w3.org/2001/XMLSchema#string",
-            )),
+            range: owl_structural_model::UnaryDataRange::try_new(
+                owl_structural_model::DataRange::<()>::Datatype(iri(
+                    "http://www.w3.org/2001/XMLSchema#string",
+                )),
+            )
+            .unwrap(),
         },
         annotations: Default::default(),
     };

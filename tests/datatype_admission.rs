@@ -20,7 +20,8 @@ fn iri(value: &str) -> Iri<String> {
 fn range(datatype: &str) -> Axiom<OwlLiteral, u32> {
     Axiom::DataPropertyRange {
         property: iri("urn:p"),
-        range: DataRange::Datatype(iri(datatype)),
+        range: owl_structural_model::UnaryDataRange::try_new(DataRange::Datatype(iri(datatype)))
+            .unwrap(),
         annotations: AxiomAnnotations::empty(),
     }
 }

@@ -59,3 +59,15 @@ async fn grammar_rejects_complement_and_checks_enumeration_arity() {
         );
     }
 }
+
+#[tokio::test]
+async fn no_profile_admits_a_datatype_of_arity_two_or_more() {
+    let arity = owl_structural_model::DataArity::try_new(2).unwrap();
+    let integer = Iri::parse_owned("http://www.w3.org/2001/XMLSchema#integer".to_owned()).unwrap();
+    let pair: DataRange = DataRange::nary_datatype(integer, arity).unwrap();
+    for profile in [Profile::El, Profile::Ql, Profile::Rl] {
+        let violation = check_data_range(profile, &pair).await.unwrap();
+        assert_eq!(violation.range, &pair);
+        assert_eq!(violation.condition, DataRangeCondition::UnsupportedDatatype);
+    }
+}

@@ -87,9 +87,10 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
     pub(crate) async fn axiom(mut self, axiom: &'a Axiom<L, B>) -> Option<V::Found> {
         use Axiom::*;
         let cursor = match axiom {
-            DataPropertyRange { range, .. } | DatatypeDefinition { range, .. } => {
-                Cursor::Ranges(std::slice::from_ref(range).iter())
+            DataPropertyRange { range, .. } => {
+                Cursor::Ranges(std::slice::from_ref(range.as_data_range()).iter())
             }
+            DatatypeDefinition { range, .. } => Cursor::Ranges(std::slice::from_ref(range).iter()),
             SubClassOf {
                 sub_class,
                 super_class,
@@ -202,7 +203,7 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
                 property, range, ..
             } => (
                 Some((EntityKind::DataProperty, property.as_str())),
-                Cursor::Ranges(std::slice::from_ref(range).iter()),
+                Cursor::Ranges(std::slice::from_ref(range.as_data_range()).iter()),
             ),
             DataHasValue { property, value } => (
                 Some((EntityKind::DataProperty, property.as_str())),
@@ -226,7 +227,7 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
             RangeVisit::Descend => {}
         }
         let cursor = match range {
-            DataRange::Datatype(_) => return None,
+            DataRange::Datatype(_) | DataRange::NaryDatatype { .. } => return None,
             DataRange::DataIntersectionOf(operands) | DataRange::DataUnionOf(operands) => {
                 Cursor::Ranges(operands.iter())
             }

@@ -130,9 +130,9 @@ impl<B: Send + Sync + 'static> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAd
         }
         let note_literal = |literal: &OwlLiteral| note(owl_literal_datatype(literal));
         let note_range = |range: &DataRange| match range {
-            DataRange::Datatype(iri) | DataRange::DatatypeRestriction { datatype: iri, .. } => {
-                note(iri.as_str())
-            }
+            DataRange::Datatype(iri)
+            | DataRange::NaryDatatype { datatype: iri, .. }
+            | DataRange::DatatypeRestriction { datatype: iri, .. } => note(iri.as_str()),
             _ => None,
         };
         let mut operands = OperandClosures::new(
