@@ -51,7 +51,11 @@ impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for DataRangeRules {
             DataRange::Datatype(datatype) if admits_datatype(profile, datatype.as_str()) => {
                 return RangeVisit::Skip;
             }
-            DataRange::Datatype(_) => DataRangeCondition::UnsupportedDatatype,
+            // No profile's datatype map, nor OWL 2 DL's, has a datatype of
+            // arity two or more; only an extended datatype map supplies one.
+            DataRange::Datatype(_) | DataRange::NaryDatatype { .. } => {
+                DataRangeCondition::UnsupportedDatatype
+            }
             DataRange::DataIntersectionOf(_) => return RangeVisit::Descend,
             DataRange::DataOneOf(operands) if profile == Profile::El => {
                 if operands.len() == 1 {

@@ -120,9 +120,11 @@ async fn visits_ordered_chain_members_and_multi_property_data_restrictions() {
                 iri("http://www.w3.org/2002/07/owl#topDataProperty"),
                 iri("urn:column"),
             ],
-            owl_structural_model::DataRange::Datatype(iri(
-                "http://www.w3.org/2001/XMLSchema#string",
-            )),
+            owl_structural_model::DataRange::nary_datatype(
+                iri("http://www.w3.org/2001/XMLSchema#string"),
+                owl_structural_model::DataArity::try_new(2).unwrap(),
+            )
+            .unwrap(),
         )
         .unwrap(),
     );

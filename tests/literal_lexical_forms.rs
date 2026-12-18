@@ -132,7 +132,10 @@ async fn finds_nested_range_class_and_annotation_literals() {
     let bad = typed("x", &format!("{XSD}integer"));
     let range = Axiom::<OwlLiteral, u32>::DataPropertyRange {
         property: iri("urn:p"),
-        range: DataRange::data_one_of(vec![OwlLiteral::string("ok"), bad.clone()]).unwrap(),
+        range: owl_structural_model::UnaryDataRange::try_new(
+            DataRange::data_one_of(vec![OwlLiteral::string("ok"), bad.clone()]).unwrap(),
+        )
+        .unwrap(),
         annotations: AxiomAnnotations::empty(),
     };
     let violation = check_axiom_literal_lexical_forms(&range)

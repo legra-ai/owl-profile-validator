@@ -57,7 +57,8 @@ async fn uses_from_other_axioms_resolve_to_a_later_definition() {
 async fn permits_defined_names_as_ranges_but_rejects_defined_literal_datatypes() {
     let allowed = Axiom::DataPropertyRange {
         property: iri("urn:d"),
-        range: DataRange::Datatype(iri(DEFINED)),
+        range: owl_structural_model::UnaryDataRange::try_new(DataRange::Datatype(iri(DEFINED)))
+            .unwrap(),
         annotations: Default::default(),
     };
     assert!(

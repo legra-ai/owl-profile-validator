@@ -374,7 +374,10 @@ async fn data_property_axiom_forms_per_profile() {
     expect(
         A::DataPropertyRange {
             property: d(),
-            range: DataRange::Datatype(iri("http://www.w3.org/2001/XMLSchema#string")),
+            range: owl_structural_model::UnaryDataRange::try_new(DataRange::Datatype(iri(
+                "http://www.w3.org/2001/XMLSchema#string",
+            )))
+            .unwrap(),
             annotations: none(),
         },
         true,

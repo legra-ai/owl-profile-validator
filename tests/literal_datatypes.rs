@@ -52,16 +52,19 @@ async fn checks_literals_in_assertions_and_nested_class_values() {
 async fn checks_enumerations_and_facet_values_inside_data_ranges() {
     let axiom = Axiom::DataPropertyRange {
         property: iri("urn:p"),
-        range: DataRange::data_intersection_of(vec![
-            DataRange::data_one_of(vec![OwlLiteral::string("allowed")]).unwrap(),
-            DataRange::data_complement_of(
-                DataRange::datatype_restriction(
-                    iri("http://www.w3.org/2001/XMLSchema#string"),
-                    vec![FacetRestriction::new(iri("urn:facet"), boolean())],
-                )
-                .unwrap(),
-            ),
-        ])
+        range: owl_structural_model::UnaryDataRange::try_new(
+            DataRange::data_intersection_of(vec![
+                DataRange::data_one_of(vec![OwlLiteral::string("allowed")]).unwrap(),
+                DataRange::data_complement_of(
+                    DataRange::datatype_restriction(
+                        iri("http://www.w3.org/2001/XMLSchema#string"),
+                        vec![FacetRestriction::new(iri("urn:facet"), boolean())],
+                    )
+                    .unwrap(),
+                ),
+            ])
+            .unwrap(),
+        )
         .unwrap(),
         annotations: AxiomAnnotations::empty(),
     };

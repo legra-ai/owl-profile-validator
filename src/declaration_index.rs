@@ -320,8 +320,9 @@ impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for OperandUses<'_, '_, '_, L> {
         if let Some(exhausted) = self.uses.visit() {
             return RangeVisit::Reject(exhausted);
         }
-        if let DataRange::Datatype(iri) | DataRange::DatatypeRestriction { datatype: iri, .. } =
-            range
+        if let DataRange::Datatype(iri)
+        | DataRange::NaryDatatype { datatype: iri, .. }
+        | DataRange::DatatypeRestriction { datatype: iri, .. } = range
         {
             self.uses.note(EntityKind::Datatype, iri.as_str(), None);
         }

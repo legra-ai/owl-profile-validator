@@ -23,7 +23,7 @@ async fn reports_range_in_nested_cardinality_inside_a_class_axiom() {
                 filler: Box::new(ClassExpression::DataMaxCardinality {
                     cardinality: 1.into(),
                     property: iri("urn:d"),
-                    range: boolean(),
+                    range: owl_structural_model::UnaryDataRange::try_new(boolean()).unwrap(),
                 }),
             },
         ])
@@ -44,7 +44,7 @@ async fn reports_range_in_nested_cardinality_inside_a_class_axiom() {
 async fn checks_direct_ranges_in_property_and_datatype_definition_axioms() {
     let range = Axiom::<(), u32>::DataPropertyRange {
         property: iri("urn:d"),
-        range: boolean(),
+        range: owl_structural_model::UnaryDataRange::try_new(boolean()).unwrap(),
         annotations: Default::default(),
     };
     let definition = Axiom::<(), u32>::DatatypeDefinition {

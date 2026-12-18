@@ -55,12 +55,15 @@ async fn definitions_require_separate_declarations_and_check_their_nested_ranges
 async fn checks_restriction_datatype_and_facet_literal_separately() {
     let axiom: Axiom = Axiom::DataPropertyRange {
         property: iri("http://www.w3.org/2002/07/owl#bottomDataProperty"),
-        range: DataRange::datatype_restriction(
-            iri("urn:base"),
-            vec![FacetRestriction::new(
-                iri("http://www.w3.org/2001/XMLSchema#pattern"),
-                OwlLiteral::typed("x", iri("urn:facet-datatype")).unwrap(),
-            )],
+        range: owl_structural_model::UnaryDataRange::try_new(
+            DataRange::datatype_restriction(
+                iri("urn:base"),
+                vec![FacetRestriction::new(
+                    iri("http://www.w3.org/2001/XMLSchema#pattern"),
+                    OwlLiteral::typed("x", iri("urn:facet-datatype")).unwrap(),
+                )],
+            )
+            .unwrap(),
         )
         .unwrap(),
         annotations: Default::default(),

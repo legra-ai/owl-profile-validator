@@ -91,7 +91,7 @@ fn wide_intersection() -> DataRange {
 fn data_property_range(range: DataRange) -> Axiom<OwlLiteral, u32> {
     Axiom::DataPropertyRange {
         property: iri("urn:p".to_owned()),
-        range,
+        range: owl_structural_model::UnaryDataRange::try_new(range).unwrap(),
         annotations: Default::default(),
     }
 }

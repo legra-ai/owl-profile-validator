@@ -160,7 +160,9 @@ fn check_dependencies(
         };
         budget.step()?;
         match range {
-            DataRange::Datatype(datatype) => add(datatype.as_str()),
+            DataRange::Datatype(datatype) | DataRange::NaryDatatype { datatype, .. } => {
+                add(datatype.as_str());
+            }
             DataRange::DataIntersectionOf(operands) | DataRange::DataUnionOf(operands) => {
                 cursors.push(operands.iter());
             }
