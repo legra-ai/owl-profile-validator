@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "allocator-api2"
+version = "0.2.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+
+[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -81,6 +87,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "ciborium"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "42e69ffd6f0917f5c029256a24d0161db17cea3997d185db0d35926308770f0e"
+dependencies = [
+ "ciborium-io",
+ "ciborium-ll",
+ "serde",
+]
+
+[[package]]
+name = "ciborium-io"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05afea1e0a06c9be33d539b876f1ce3692f4afea2cb41f740e7743225ed1c757"
+
+[[package]]
+name = "ciborium-ll"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57663b653d948a338bfb3eeba9bb2fd5fcfaecb9e199e87e1eda4d9e8b240fd9"
+dependencies = [
+ "ciborium-io",
+ "half",
+]
+
+[[package]]
 name = "constant_time_eq"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -99,6 +132,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "crunchy"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
+
+[[package]]
 name = "datalog-structural-model"
 version = "3.2.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -109,6 +148,12 @@ dependencies = [
  "rustc-hash",
  "serde",
 ]
+
+[[package]]
+name = "equivalent"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "errno"
@@ -131,6 +176,12 @@ name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+
+[[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "fs2"
@@ -178,10 +229,45 @@ dependencies = [
 ]
 
 [[package]]
-name = "iri-rfc3987"
-version = "0.3.22"
+name = "half"
+version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d5e0ad2aad35112b5af40474f488858a1763218bb3dc54d17ebb850843a8b117"
+checksum = "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b"
+dependencies = [
+ "cfg-if",
+ "crunchy",
+ "zerocopy",
+]
+
+[[package]]
+name = "hashbrown"
+version = "0.17.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+dependencies = [
+ "allocator-api2",
+ "equivalent",
+ "foldhash",
+]
+
+[[package]]
+name = "iri-namespace"
+version = "0.2.33"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "42b7b2a11fbd7ffddff3aa05f83a51079df7015b6c29b1d6d4d5414f144a6ad3"
+dependencies = [
+ "borrow-or-share",
+ "iri-rfc3987",
+ "rhusky",
+ "rustc-hash",
+ "serde",
+]
+
+[[package]]
+name = "iri-rfc3987"
+version = "0.3.24"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "08e2b9233cadcbbddf2080709c37b205aba9be54ab4a20e313b3dd560461ccec"
 dependencies = [
  "borrow-or-share",
  "ref-cast",
@@ -259,23 +345,89 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "owl-functional-codec"
+version = "0.0.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f7c6d46bef43a462d0174581270fd7b89e8b8dc61eb7c22e77691b9bd1429273"
+dependencies = [
+ "iri-namespace",
+ "iri-rfc3987",
+ "owl-structural-model",
+ "rdf-structural-model",
+ "rdf-winnow",
+ "tokio",
+ "winnow",
+]
+
+[[package]]
+name = "owl-ontology-pool"
+version = "0.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de5360d2db3c7551cf7e45e622b40eacc047a722e095e1556d3241d62ab39380"
+dependencies = [
+ "blake3",
+ "ciborium",
+ "futures-core",
+ "futures-util",
+ "iri-rfc3987",
+ "owl-functional-codec",
+ "owl-rdf-mapping",
+ "owl-structural-model",
+ "owl-xml-codec",
+ "quick-xml",
+ "rdf-jsonld-codec",
+ "rdf-structural-model",
+ "rdf-turtle-codec",
+ "rdf-xml-codec",
+ "serde",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "owl-profile-validator"
 version = "0.0.19"
 dependencies = [
  "futures-core",
  "futures-util",
  "iri-rfc3987",
+ "owl-ontology-pool",
  "owl-structural-model",
  "rdf-reasoning",
  "rdf-structural-model",
+ "tempfile",
  "tokio",
 ]
 
 [[package]]
-name = "owl-structural-model"
-version = "2.3.34"
+name = "owl-rdf-mapping"
+version = "0.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a43c5ded35ba70d50ff72e2341b008ad2364d6ed97046377af95c2d8a068009d"
+checksum = "97c8f120205f123ab5e7514cf1e904290b85d5dbdbb8a9681c6c0f72867a1be3"
+dependencies = [
+ "async-fs-io",
+ "blake3",
+ "ciborium",
+ "futures-core",
+ "futures-util",
+ "hashbrown",
+ "iri-rfc3987",
+ "owl-structural-model",
+ "rdf-structural-model",
+ "serde",
+ "serde_bytes",
+ "sort-governor",
+ "thiserror",
+ "tokio",
+ "uuid",
+ "xsd-datatypes",
+]
+
+[[package]]
+name = "owl-structural-model"
+version = "2.3.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3c3f261cf9ab96e824f63e878f11e9fcf97c7d54b01524bb937149838fd7ac7"
 dependencies = [
  "futures-core",
  "iri-rfc3987",
@@ -283,6 +435,24 @@ dependencies = [
  "rhusky",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "owl-xml-codec"
+version = "0.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "173ef2733138f777a7557ed766131b8c31f0b9d304387b5be827a2d2658768bc"
+dependencies = [
+ "iri-namespace",
+ "iri-rfc3987",
+ "memchr",
+ "owl-structural-model",
+ "quick-xml",
+ "rdf-structural-model",
+ "rustc-hash",
+ "smallvec",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -307,6 +477,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
 dependencies = [
  "memchr",
+ "tokio",
 ]
 
 [[package]]
@@ -323,6 +494,21 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "rdf-jsonld-codec"
+version = "0.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0406908f09d47bc2dace2c77786d0685a47a6de33b1fe13ad5827ff140ab364b"
+dependencies = [
+ "iri-rfc3987",
+ "rdf-structural-model",
+ "ryu-js",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "xsd-datatypes",
+]
 
 [[package]]
 name = "rdf-reasoning"
@@ -353,6 +539,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "rdf-turtle-codec"
+version = "0.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6df2623f2be4bff950b264a3cc395de590c1f94f98e2b75822c7dd0e13b54ed8"
+dependencies = [
+ "iri-namespace",
+ "iri-rfc3987",
+ "rdf-structural-model",
+ "rdf-winnow",
+ "tokio",
+]
+
+[[package]]
+name = "rdf-winnow"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b468048ad373fc7ff9abd88444e9f77a9de393ca413e011949ad70212e68a30"
+dependencies = [
+ "iri-namespace",
+ "iri-rfc3987",
+ "memchr",
+ "rhusky",
+ "winnow",
+]
+
+[[package]]
+name = "rdf-xml-codec"
+version = "0.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7abf2a6b993eba8e4fb71206efdbe98e43740f65bb05eb74fa851b3c1da25ee8"
+dependencies = [
+ "iri-namespace",
+ "iri-rfc3987",
+ "quick-xml",
+ "rdf-reasoning",
+ "rdf-structural-model",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "ref-cast"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -369,7 +596,7 @@ checksum = "92ecd8964f8453721699a1ed72037b0db49ce2f5a5138486ee89bed6f67cdf3a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -408,6 +635,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "ryu-js"
+version = "1.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f232fd0249f55adbe7f15bee58bbbd3d40708000b84e6482066d2ba599e08a9"
+
+[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -415,6 +648,16 @@ checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
+]
+
+[[package]]
+name = "serde_bytes"
+version = "0.11.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5d440709e79d88e51ac01c4b72fc6cb7314017bb7da9eeff678aa94c10e3ea8"
+dependencies = [
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -434,7 +677,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -461,6 +704,40 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "smallvec"
+version = "1.16.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+
+[[package]]
+name = "sort-governor"
+version = "0.4.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c01caaf314ebdd3c20f5c522b8c3d3dd950e03d2211105a2cea10380aeaf5dea"
+dependencies = [
+ "async-fs-io",
+ "ciborium",
+ "futures-util",
+ "rhusky",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "syn"
+version = "2.0.119"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "unicode-ident",
+]
 
 [[package]]
 name = "syn"
@@ -503,7 +780,7 @@ checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -525,8 +802,36 @@ checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn",
+ "syn 3.0.10",
 ]
+
+[[package]]
+name = "tracing"
+version = "0.1.45"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
+dependencies = [
+ "pin-project-lite",
+ "tracing-attributes",
+ "tracing-core",
+]
+
+[[package]]
+name = "tracing-attributes"
+version = "0.1.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "tracing-core"
+version = "0.1.37"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "unicode-ident"
@@ -576,7 +881,7 @@ dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn",
+ "syn 3.0.10",
  "wasm-bindgen-shared",
 ]
 
@@ -627,6 +932,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "winnow"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "xsd-datatypes"
 version = "0.1.0-alpha.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -635,6 +949,26 @@ dependencies = [
  "num-bigint",
  "rhusky",
  "serde",
+]
+
+[[package]]
+name = "zerocopy"
+version = "0.8.66"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
+dependencies = [
+ "zerocopy-derive",
+]
+
+[[package]]
+name = "zerocopy-derive"
+version = "0.8.66"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

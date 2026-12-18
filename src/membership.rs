@@ -11,6 +11,7 @@ mod closure_checks;
 mod documents;
 mod item;
 mod local_checks;
+mod registry;
 mod scan;
 mod sink;
 mod target;
