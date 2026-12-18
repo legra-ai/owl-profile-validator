@@ -31,7 +31,7 @@ impl AxiomPosition {
         self.0
     }
 
-    fn next(self) -> Self {
+    pub(crate) fn next(self) -> Self {
         Self(self.0 + 1)
     }
 }

@@ -2,7 +2,8 @@
 
 Runs `owl-profile-validator` over the
 [Financial Industry Business Ontology](https://github.com/edmcouncil/fibo)
-and prints time and peak memory per stage and per check. This is a
+through the validator's entry point, `MembershipScan`, and prints the
+verdict for OWL 2 DL, EL, QL and RL with time and peak memory. This is a
 measurement and regression harness, not a conformance test: it asserts only
 that the input decodes and that every check reaches a verdict with a
 generous work budget. Which profiles FIBO fits is reported, not asserted.
@@ -65,15 +66,18 @@ below were measured on 2026-12-18 with a file of 8,484,452 bytes and digest
    itself and yields the ontology header, imports, ontology annotations and
    axioms one at a time. Declarations made in other documents come from the
    declaration index through the mapper's async `DeclarationLookup`. Each
-   axiom is handed, as a `ScopedAxiom`, to every `ClosureCheck` and every
-   per-axiom check for EL, QL and RL, then dropped. Every check is awaited
-   on a multi-threaded Tokio runtime and timed until it completes. The
-   closure is never buffered.
+   ontology header, ontology annotation and axiom is handed, as a
+   `ClosureItem`, to four `MembershipScan`s — one per target: OWL 2 DL, EL,
+   QL and RL — and then dropped. The harness lists no checks: each scan
+   runs every check the library assigns to its target. Violations go to a
+   sink that keeps the first one of each check as a line of text; the scan
+   counts them. Everything is awaited on a multi-threaded Tokio runtime.
+   The closure is never buffered.
 
 ## Results
 
 Measured on 2026-12-18 on macOS with an Apple M3 Max, release build, each
-test in its own process.
+test in its own process, through `MembershipScan`.
 
 | | Repository closure | Quickstart file |
 | --- | ---: | ---: |
@@ -83,8 +87,10 @@ test in its own process.
 | Unresolved imports | 27 | 0 |
 | Axioms | 70,350 | 124,160 |
 | Refused main triples | 36,662 | 2 |
-| Total time | 4.1 s | 3.2 s |
-| Peak memory after the checks | 47 MiB | 65 MiB |
+| Total time, input already downloaded | 0.9 s | 1.0 s |
+| Time inside the four scans together | 0.35 s | 0.59 s |
+| Peak memory after the checks, four scans | 118 MiB | 138 MiB |
+| Peak memory after the checks, one scan (EL) | 47 MiB | 66 MiB |
 
 Refused main triples by kind:
 
@@ -100,6 +106,57 @@ Refused main triples by kind:
 The repository run holds one document graph at a time (the largest has
 57,440 triples); the Quickstart run holds its single graph of 135,569
 triples, which is why it peaks higher.
+
+## Verdicts
+
+Neither input is in OWL 2 DL, so neither is in a profile: every profile is
+a restriction of OWL 2 DL, and a profile scan includes the OWL 2 DL checks.
+The numbers count violations; a per-axiom check reports at most one per
+axiom, a check over the whole closure stops at its first.
+
+| Check | Target | Repository closure | Quickstart file |
+| --- | --- | ---: | ---: |
+| `EntityDeclarationCoverage` | all | 1 | clean |
+| `ReservedDeclarations` | all | clean | 1 |
+| `DatatypeAdmission` | all | clean | 1 |
+| every other OWL 2 DL check | all | clean | clean |
+| `check_axiom_form` | EL | 80 | 146 |
+| `check_el_class_expressions` | EL | 740 | 1,406 |
+| `ElChainRanges` | EL | clean | 1 |
+| `check_axiom_form` | QL | 28 | 726 |
+| `check_ql_class_positions` | QL | 825 | 1,734 |
+| `check_axiom_data_ranges` | EL, QL | 87 | 165 |
+| `check_axiom_literal_datatypes` | EL, QL | 117 | 374 |
+| `check_axiom_form` | RL | clean | clean |
+| `check_rl_class_positions` | RL | 1,172 | 2,360 |
+| `check_axiom_data_ranges` | RL | 4 | 73 |
+| every other profile check | EL, QL, RL | clean | clean |
+
+The one missing declaration in the repository closure is a class of OMG
+Commons, whose ontologies that run cannot fetch (see Known gaps).
+
+### What changed when the harness moved to the entry point
+
+Until 0.0.16 the harness listed the checks itself and ran each once. It now
+runs four `MembershipScan`s. The counts above are the same as before; these
+things differ:
+
+- **Verdicts.** The report states member, not a member or undecided per
+  target, as the library decides it, instead of "first violation by".
+- **More is checked.** The scans also judge the 156 ontology IRIs
+  (`check_reserved_ontology_iri`) and the 315 ontology annotations (three
+  checks), which the hand-written list left out. All are clean.
+- **Memory.** Each scan keeps its own state for the OWL 2 DL closure
+  checks, so four scans at once peak at 118 and 138 MiB where the old
+  single set of checks peaked at 47 and 65 MiB. One scan — one question —
+  costs what the old harness did (47 and 66 MiB measured for EL).
+- **Time is per scan, not per check.** The scan does not time its checks.
+- **`AnonymousIndividualForest` is not run.** The scans run
+  `AnonymousIndividualGraph`, which applies the same rule and more; the
+  report says "covered by".
+- **Dependencies.** `owl-rdf-mapping` 0.0.23 and `owl-structural-model`
+  2.3.34 replace 0.0.22 and 2.3.29: with the older pair the harness no
+  longer compiled against the validator.
 
 ## What the refusals are
 
@@ -209,4 +266,7 @@ not the same statements:
   OWL 2 DL closure check is clean on it, `EntityDeclarationCoverage`
   included.
 - The validator's checks do not expose how much of their work budget they
-  used; the report gives the budget and whether it sufficed.
+  used; the report says whether it sufficed.
+- A document without an `owl:Ontology` header cannot be scanned: the scan
+  needs the header before the document's axioms, and the run stops with an
+  error. Every FIBO document has one.

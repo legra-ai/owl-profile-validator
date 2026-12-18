@@ -2,19 +2,22 @@
 
 use std::fmt;
 
-use owl_profile_validator::Profile;
+use owl_profile_validator::{CheckKind, CheckOutcome, CheckScope, Target, Verdict};
 
-use crate::{
-    probe::{Outcome, ProbeReport, Scope},
-    run::FiboRun,
-};
+use crate::{membership::TargetReport, run::FiboRun};
 
 impl FiboRun {
-    /// Probes that ended without a verdict, such as on budget exhaustion.
-    pub fn without_verdict(&self) -> impl Iterator<Item = &ProbeReport> {
-        self.probes
-            .iter()
-            .filter(|probe| matches!(probe.outcome, Outcome::NoVerdict(_)))
+    /// Checks that ended without a verdict, such as on budget exhaustion,
+    /// with the target whose scan ran them.
+    pub fn without_verdict(&self) -> impl Iterator<Item = (Target, CheckKind)> + '_ {
+        self.targets.iter().flat_map(|report| {
+            let target = report.target();
+            report
+                .verdict
+                .report()
+                .undecided()
+                .map(move |(check, _)| (target, check))
+        })
     }
 
     fn write_closure(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -89,57 +92,73 @@ impl FiboRun {
         Ok(())
     }
 
-    fn write_probes(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn write_targets(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
-            "checks (time inside the check, axioms observed, verdict):"
+            "verdicts (one MembershipScan per target; every scan saw every item):"
         )?;
-        for probe in &self.probes {
-            let verdict = match &probe.outcome {
-                Outcome::Clean => "clean".to_owned(),
-                Outcome::Violation { first, count } => match count {
-                    Some(count) => format!("{count} violating axioms; first: {first}"),
-                    None => format!("violation: {first}"),
-                },
-                Outcome::NoVerdict(error) => format!("NO VERDICT: {error}"),
+        let dl = self
+            .targets
+            .iter()
+            .find(|report| report.target() == Target::OwlDl);
+        for report in &self.targets {
+            report.write(f, dl)?;
+        }
+        Ok(())
+    }
+}
+
+impl TargetReport {
+    /// Whether a profile scan repeats this check with the outcome the OWL 2
+    /// DL scan already printed.
+    fn repeats(&self, dl: Option<&Self>, check: CheckKind) -> bool {
+        self.target() != Target::OwlDl
+            && check.scope() == CheckScope::OwlDl
+            && dl.is_some_and(|dl| {
+                dl.verdict.report().outcome(check) == self.verdict.report().outcome(check)
+            })
+    }
+
+    fn write(&self, f: &mut fmt::Formatter<'_>, dl: Option<&Self>) -> fmt::Result {
+        let membership = self.verdict.report();
+        let verdict = match &self.verdict {
+            Verdict::Member(_) => "member",
+            Verdict::NonMember(_) => "NOT a member",
+            Verdict::Undecided(_) => "UNDECIDED",
+        };
+        writeln!(
+            f,
+            "{}: {verdict} ({} documents, {} axioms, {:.2?} inside the scan)",
+            self.target(),
+            membership.documents(),
+            membership.axioms(),
+            self.elapsed
+        )?;
+        let mut repeated = 0usize;
+        for (check, outcome) in membership.outcomes() {
+            if self.repeats(dl, check) {
+                repeated += 1;
+                continue;
+            }
+            let line = match outcome {
+                CheckOutcome::NotApplicable => continue,
+                CheckOutcome::CoveredBy(other) => format!("covered by {}", other.name()),
+                CheckOutcome::Passed => "clean".to_owned(),
+                CheckOutcome::Violated(count) => format!(
+                    "{count} violation(s); first: {}",
+                    self.first_violation(check).unwrap_or("not delivered")
+                ),
+                CheckOutcome::Undecided(reason) => format!("NO VERDICT: {reason}"),
             };
+            writeln!(f, "  {}: {line}", check.name())?;
+        }
+        if repeated > 0 {
             writeln!(
                 f,
-                "  [{}] {} {:.2?} {} axioms: {verdict}",
-                probe.scope, probe.name, probe.elapsed, probe.observed
+                "  {repeated} OWL 2 DL checks: same outcomes as in the OWL 2 DL scan"
             )?;
         }
         Ok(())
-    }
-
-    fn write_profiles(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.first_violation(Scope::Dl) {
-            None => writeln!(f, "OWL 2 DL global restrictions: no violation found")?,
-            Some(probe) => writeln!(
-                f,
-                "OWL 2 DL global restrictions: violated; first by {}",
-                probe.name
-            )?,
-        }
-        for profile in [Profile::El, Profile::Ql, Profile::Rl] {
-            match self.first_violation(Scope::Profile(profile)) {
-                None => writeln!(f, "OWL 2 {profile:?} grammar: no violation found")?,
-                Some(probe) => {
-                    writeln!(
-                        f,
-                        "OWL 2 {profile:?} grammar: violated; first by {}",
-                        probe.name
-                    )?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn first_violation(&self, scope: Scope) -> Option<&ProbeReport> {
-        self.probes.iter().find(|probe| {
-            probe.scope == scope && matches!(probe.outcome, Outcome::Violation { .. })
-        })
     }
 }
 
@@ -147,8 +166,7 @@ impl fmt::Display for FiboRun {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write_closure(f)?;
         self.write_decode(f)?;
-        self.write_probes(f)?;
-        self.write_profiles(f)?;
+        self.write_targets(f)?;
         writeln!(
             f,
             "peak RSS: {:.1} MiB after discovery, {:.1} MiB after checks",

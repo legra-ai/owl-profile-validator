@@ -16,8 +16,9 @@ permalink: /standards/
 - **Read files or follow imports.** You supply the axioms and the imports closure.
 - **Reason.** It checks structure, not what a reasoner would conclude. Inference
   conformance has separate acceptance tests.
-- **Promise profile membership from one check.** Run all applicable checks;
-  see [The checks](checks/README.md).
+- **Promise profile membership from one check.** A single check judges a
+  single rule. `MembershipScan` runs every check of a profile and gives the
+  combined verdict; see [Getting started](getting-started.md).
 
 ## W3C test cases with a wrong profile label
 

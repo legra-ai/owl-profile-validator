@@ -1,7 +1,11 @@
-//! Local axiom-form diagnostics for the OWL 2 EL, QL, and RL grammars.
+//! Structural checks for the OWL 2 EL, QL and RL profiles and the OWL 2 DL
+//! restrictions.
 //!
-//! Callers own ontology and import traversal. A lack of a diagnostic from this
-//! screen does not establish conformance to an OWL 2 profile.
+//! [`MembershipScan`] is the entry point: it runs every check that applies to
+//! a [`Target`] over an imports closure in one streaming pass and returns a
+//! typed [`Verdict`]. The individual checks stay public for callers that want
+//! one rule only; no result from one of them does not establish conformance
+//! to a profile. Callers own ontology and import traversal.
 
 use owl_structural_model::{
     Axiom, AxiomKind, BlankNodeId, OwlLiteral, SubObjectPropertyExpression,
@@ -244,4 +248,13 @@ pub use simple_properties::{
 mod property_regularity;
 pub use property_regularity::{
     IrregularPropertyChain, PropertyHierarchyRegularity, RegularityCondition,
+};
+
+mod membership;
+pub use membership::Violation;
+pub use membership::{
+    Applicability, CheckBudget, CheckKind, CheckOutcome, CheckScope, CheckSubject,
+    ClosureInputError, ClosureItem, DiscardViolations, Evidence, MembershipError, MembershipReport,
+    MembershipScan, OntologyAnnotationPosition, SinkFlow, Site, StopAtFirstViolation, Target,
+    UndecidedReason, Verdict, ViolationCount, ViolationSink,
 };

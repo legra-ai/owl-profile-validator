@@ -18,7 +18,183 @@ Axioms are values of `owl_structural_model::Axiom`. Obtain them from one of
 the parsers listed in [Standards and limits](standards.md#related-projects), or
 build them in code.
 
-## Two kinds of check
+## Is my ontology in a profile?
+
+One type answers the whole question: `MembershipScan`. You tell it what to
+validate against, hand it the ontology together with everything it imports,
+and it returns a verdict.
+
+```rust
+use futures_core::Stream;
+use owl_profile_validator::{
+    CheckBudget, ClosureItem, DiscardViolations, MembershipScan, Profile, Target, Verdict,
+};
+
+async fn is_it_el<E: std::fmt::Display + Send>(
+    closure: impl Stream<Item = Result<ClosureItem, E>> + Send,
+) {
+    let scan = MembershipScan::new(Target::Profile(Profile::El), CheckBudget::new(10_000_000));
+    match scan.scan(closure, &mut DiscardViolations).await {
+        Ok(Verdict::Member(_)) => println!("in OWL 2 EL"),
+        Ok(Verdict::NonMember(report)) => {
+            for (check, count) in report.violated() {
+                println!("not in OWL 2 EL: {} reported {count} violation(s)", check.name());
+            }
+        }
+        Ok(Verdict::Undecided(report)) => {
+            for (check, reason) in report.undecided() {
+                println!("no answer: {} {reason}", check.name());
+            }
+        }
+        Err(error) => println!("the scan could not run: {error}"),
+    }
+}
+```
+
+The scan runs **every** check that belongs to the target, in a single pass. You
+cannot forget one: the list of checks per target lives in the library (see
+[The checks](checks/README.md)).
+
+### What you can validate against
+
+| `Target` | The question it answers |
+| --- | --- |
+| `Target::Profile(Profile::El)` | Is this an OWL 2 EL ontology? |
+| `Target::Profile(Profile::Ql)` | Is this an OWL 2 QL ontology? |
+| `Target::Profile(Profile::Rl)` | Is this an OWL 2 RL ontology? |
+| `Target::OwlDl` | Does it follow the global rules of OWL 2 DL? |
+
+A profile is OWL 2 DL with extra restrictions. The standard says so for each
+profile ([EL §2.2.6](https://www.w3.org/TR/owl2-profiles/#Global_Restrictions),
+[QL §3.2](https://www.w3.org/TR/owl2-profiles/#Profile_Specification_2),
+[RL §4.2](https://www.w3.org/TR/owl2-profiles/#Profile_Specification_3)), so a
+profile target always includes every OWL 2 DL check. There is no target for
+"the EL grammar only". If you want that narrower view, read it from the
+report: it lists the outcome of each check, and `CheckKind::scope` says
+whether a check is an OWL 2 DL rule or a profile rule.
+
+### The three answers
+
+| `Verdict` | Meaning |
+| --- | --- |
+| `Member` | Every check of the target saw the whole closure and passed. |
+| `NonMember` | At least one check reported a violation. |
+| `Undecided` | No violation was found, but at least one check could not finish. |
+
+`Undecided` is never a quiet "yes". It happens when a check runs out of its
+work budget (`CheckBudget`), or when a value is too large for the library to
+judge. Raise the budget and scan again, or treat the answer as unknown.
+
+Each verdict carries a `MembershipReport` with one `CheckOutcome` per check:
+passed, violated (with a count), undecided (with the reason), not applicable
+to this target, or covered by another check.
+
+### What you hand in: the closure, one document at a time
+
+An ontology usually imports other ontologies. The ontology plus everything it
+imports, directly or indirectly, is its **imports closure**; the rules apply
+to all of it. The library does not read files or follow imports. Your code
+does that and streams the result as `ClosureItem`s, one ontology document
+after another:
+
+| `ClosureItem` | When |
+| --- | --- |
+| `ClosureItem::ontology(document, id)` | First, once per document: its ontology IRI and version IRI. |
+| `ClosureItem::ontology_annotation(document, annotation)` | Each annotation on the ontology itself. |
+| `ClosureItem::axiom(document, axiom)` | Each axiom of the document. |
+
+`document` is a `DocumentId`: a number you choose per document, such as its
+position in the closure. The scan needs the document boundaries because some
+rules are per document — an unnamed ("anonymous") individual `_:b1` in one
+file is a different thing from `_:b1` in another — and because the ontology
+IRI and the ontology's own annotations have rules too. A document's items
+must arrive together; a document that shows up again later is an error.
+
+```rust
+use std::convert::Infallible;
+
+use futures_core::Stream;
+use owl_profile_validator::{ClosureItem, DocumentId};
+use owl_structural_model::{Axiom, OntologyId};
+
+/// A closure of one document that is already in memory.
+fn one_document(
+    id: OntologyId,
+    axioms: Vec<Axiom>,
+) -> impl Stream<Item = Result<ClosureItem, Infallible>> + Send {
+    let document = DocumentId::new(0);
+    let header = std::iter::once(ClosureItem::ontology(document, id));
+    let axioms = axioms
+        .into_iter()
+        .map(move |axiom| ClosureItem::axiom(document, axiom));
+    futures_util::stream::iter(header.chain(axioms).map(Ok))
+}
+```
+
+The closure is never held in memory. The scan asks for the next item only
+after it has finished with the previous one and dropped it, so a slow reader
+is never flooded and a huge closure costs no more memory than a small one.
+
+If your code produces the items in a loop instead of a stream, call
+`scan.observe(&item, &mut sink).await` for each one and
+`scan.finish(&mut sink).await` at the end.
+
+### Where the violations go: a sink
+
+A large ontology that is outside a profile can break a rule in most of its
+axioms, so the list of violations does not fit in memory either. The scan
+therefore keeps none. It hands each violation to a **sink** you supply and
+waits until the sink has dealt with it:
+
+```rust
+use std::convert::Infallible;
+
+use owl_profile_validator::{SinkFlow, Violation, ViolationSink};
+
+/// Print the first ten violations, then stop the scan.
+struct FirstTen {
+    seen: usize,
+}
+
+impl ViolationSink for FirstTen {
+    type Error = Infallible;
+
+    async fn report(&mut self, violation: Violation<'_>) -> Result<SinkFlow, Self::Error> {
+        println!("{} at {}: {:?}", violation.check().name(), violation.site, violation.evidence);
+        self.seen += 1;
+        Ok(if self.seen < 10 { SinkFlow::Continue } else { SinkFlow::Stop })
+    }
+}
+```
+
+- A `Violation` names the check, the `Site` (which document, and which axiom,
+  ontology annotation or ontology header) and the check's own evidence. The
+  evidence of a per-axiom check points into the axiom, which is dropped as
+  soon as your sink returns: copy what you want to keep.
+- A sink that writes to a file or a channel slows the scan down while it is
+  busy. Nothing piles up.
+- Return `SinkFlow::Stop` when you have seen enough. The scan stops reading
+  and the verdict is `NonMember`.
+- Two sinks are built in: `DiscardViolations` (you only want the verdict and
+  the per-check counts) and `StopAtFirstViolation`.
+
+A per-axiom check reports its first violation in each axiom. A check over the
+whole closure reports the first violation it finds and then stops looking.
+
+### Running it
+
+The scan is `async` and its future is `Send`, so it can run on any executor,
+including a multi-threaded one such as [Tokio](https://tokio.rs). The library
+brings no runtime of its own. A long scan pauses now and then by itself so
+other work on the same executor is not held up.
+
+Pick a `CheckBudget` that grows with the closure: a few times its axiom count
+is a reasonable start. `CheckBudget::UNLIMITED` never gives up.
+
+## Running one check yourself
+
+You only need this section when you want a single rule instead of a whole
+verdict. There are two kinds of check:
 
 | Kind | Looks at | Shape |
 | --- | --- | --- |
@@ -108,9 +284,7 @@ blank-node IDs are local to each file. See
 Pick a budget that grows with the closure size; a few times the axiom count is
 a reasonable start. Each check documents what one unit of work counts.
 
-## Checking a whole profile
+## What is outside this library
 
-To decide whether an ontology is in a profile, run every check that applies to
-it — see [The checks](checks/README.md) for the full list per profile — over
-the whole imports closure. Inference behavior (what a reasoner concludes) is
-outside this library and is covered by separate acceptance tests.
+Inference behavior (what a reasoner concludes) is outside this library and is
+covered by separate acceptance tests.

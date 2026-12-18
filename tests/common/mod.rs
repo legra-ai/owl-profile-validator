@@ -35,3 +35,5 @@ pub fn documents<L: Clone, B: Clone>(documents: &[&[Axiom<L, B>]]) -> Vec<Scoped
         })
         .collect()
 }
+
+pub mod closure;

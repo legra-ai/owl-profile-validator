@@ -146,4 +146,9 @@ impl DocumentSequence {
     pub(crate) fn current(&self) -> Option<DocumentId> {
         self.current
     }
+
+    /// True once the stream has moved on from `document`.
+    pub(crate) fn is_closed(&self, document: DocumentId) -> bool {
+        self.closed.contains(&document)
+    }
 }
