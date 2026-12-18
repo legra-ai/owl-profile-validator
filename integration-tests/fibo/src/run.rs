@@ -6,19 +6,42 @@ use std::{
 };
 
 use crate::{
-    catalog::Catalog, closure::ImportsClosure, decode::DecodeReport, probe::ProbeReport,
-    probe_set::ProbeSet, rss::PeakRss, source::FiboRelease, suite,
+    catalog::Catalog,
+    closure::ImportsClosure,
+    decode::DecodeReport,
+    probe::ProbeReport,
+    probe_set::ProbeSet,
+    quickstart::{MergedFile, Quickstart},
+    rss::PeakRss,
+    source::FiboRelease,
+    suite,
 };
 
-/// Where the FIBO tree comes from and which document roots the closure.
+/// Where the documents of a run come from.
+#[derive(Debug, Clone)]
+pub enum Source {
+    /// The FIBO repository: a closure of RDF/XML documents resolved through
+    /// its catalog.
+    Repository {
+        release: FiboRelease,
+        /// A ready FIBO tree (`FIBO_DIR`), or `None` to download it.
+        tree: Option<PathBuf>,
+        /// The root document, relative to the tree.
+        root: PathBuf,
+    },
+    /// One published Turtle file holding FIBO merged with its imports.
+    Quickstart {
+        quickstart: Quickstart,
+        /// A ready file (`FIBO_QUICKSTART_FILE`), or `None` to download it.
+        file: Option<PathBuf>,
+    },
+}
+
+/// What a run reads, where downloads are cached and the checks' work budget.
 #[derive(Debug, Clone)]
 pub struct RunConfig {
-    pub release: FiboRelease,
-    /// A ready FIBO tree (`FIBO_DIR`), or `None` to download into `cache`.
-    pub tree: Option<PathBuf>,
+    pub source: Source,
     pub cache: PathBuf,
-    /// The root document, relative to the tree.
-    pub root: PathBuf,
     pub budget: usize,
 }
 
@@ -28,13 +51,94 @@ impl RunConfig {
     #[must_use]
     pub fn from_env(cache: &Path) -> Self {
         Self {
-            release: FiboRelease::PINNED,
-            tree: std::env::var_os("FIBO_DIR").map(PathBuf::from),
+            source: Source::Repository {
+                release: FiboRelease::PINNED,
+                tree: std::env::var_os("FIBO_DIR").map(PathBuf::from),
+                root: std::env::var_os("FIBO_ROOT")
+                    .map_or_else(|| PathBuf::from("AboutFIBOProd.rdf"), PathBuf::from),
+            },
             cache: cache.to_path_buf(),
-            root: std::env::var_os("FIBO_ROOT")
-                .map_or_else(|| PathBuf::from("AboutFIBOProd.rdf"), PathBuf::from),
             budget: suite::GENEROUS_BUDGET,
         }
+    }
+
+    /// The production Quickstart file, with a `FIBO_QUICKSTART_FILE`
+    /// override.
+    #[must_use]
+    pub fn quickstart_from_env(cache: &Path) -> Self {
+        Self {
+            source: Source::Quickstart {
+                quickstart: Quickstart::PROD,
+                file: std::env::var_os("FIBO_QUICKSTART_FILE").map(PathBuf::from),
+            },
+            cache: cache.to_path_buf(),
+            budget: suite::GENEROUS_BUDGET,
+        }
+    }
+}
+
+/// The acquired documents of a run.
+struct Acquired {
+    tree: PathBuf,
+    root: PathBuf,
+    catalog: Catalog,
+    merged: Option<MergedFile>,
+}
+
+impl Source {
+    async fn acquire(self, cache: &Path) -> Result<Acquired, String> {
+        tokio::fs::create_dir_all(cache)
+            .await
+            .map_err(|e| format!("{}: {e}", cache.display()))?;
+        match self {
+            Self::Repository {
+                release,
+                tree,
+                root,
+            } => {
+                let tree = match tree {
+                    Some(tree) => tree,
+                    None => release.checkout(cache).map_err(|e| e.to_string())?,
+                };
+                let catalog = Catalog::load(&tree.join("catalog-v001.xml"))?;
+                Ok(Acquired {
+                    tree,
+                    root,
+                    catalog,
+                    merged: None,
+                })
+            }
+            Self::Quickstart { quickstart, file } => {
+                let merged = match file {
+                    Some(file) => MergedFile::describe(file, None).await,
+                    None => quickstart.fetch(cache).await,
+                }
+                .map_err(|e| e.to_string())?;
+                Acquired::merged(merged)
+            }
+        }
+    }
+}
+
+impl Acquired {
+    /// A merged file is its own closure: nothing to resolve, so no catalog.
+    fn merged(merged: MergedFile) -> Result<Self, String> {
+        let tree = merged
+            .path
+            .parent()
+            .ok_or_else(|| format!("{}: no parent directory", merged.path.display()))?
+            .to_path_buf();
+        let root = merged
+            .path
+            .file_name()
+            .map(PathBuf::from)
+            .ok_or_else(|| format!("{}: no file name", merged.path.display()))?;
+        Ok(Self {
+            tree,
+            root,
+            catalog: Catalog::default(),
+            merged: Some(merged),
+        })
     }
 }
 
@@ -50,6 +154,8 @@ pub struct Phases {
 pub struct FiboRun {
     pub tree: PathBuf,
     pub root: PathBuf,
+    /// The merged file the run read, when the source is not the repository.
+    pub merged: Option<MergedFile>,
     pub catalog_entries: usize,
     pub closure: ImportsClosure,
     pub decode: DecodeReport,
@@ -59,7 +165,7 @@ pub struct FiboRun {
 }
 
 impl FiboRun {
-    /// Acquire the tree, discover the closure, then stream its axioms once
+    /// Acquire the documents, discover the closure, then stream its axioms once
     /// through every check.
     ///
     /// # Errors
@@ -67,19 +173,13 @@ impl FiboRun {
     /// Returns a description of an acquisition or catalog failure.
     pub async fn execute(config: RunConfig) -> Result<Self, String> {
         let start = Instant::now();
-        let tree = match config.tree {
-            Some(tree) => tree,
-            None => {
-                std::fs::create_dir_all(&config.cache)
-                    .map_err(|e| format!("{}: {e}", config.cache.display()))?;
-                config
-                    .release
-                    .checkout(&config.cache)
-                    .map_err(|e| e.to_string())?
-            }
-        };
-        let catalog = Catalog::load(&tree.join("catalog-v001.xml"))?;
-        let root = tree.join(&config.root);
+        let Acquired {
+            tree,
+            root: relative_root,
+            catalog,
+            merged,
+        } = config.source.acquire(&config.cache).await?;
+        let root = tree.join(&relative_root);
         let closure = ImportsClosure::discover(&root, &catalog).await;
         let after_discovery = PeakRss::now().map_err(|e| e.to_string())?;
         let mut probes = ProbeSet::new(suite::probes(config.budget));
@@ -88,7 +188,8 @@ impl FiboRun {
         let after_checks = PeakRss::now().map_err(|e| e.to_string())?;
         Ok(Self {
             tree,
-            root: config.root,
+            root: relative_root,
+            merged,
             catalog_entries: catalog.len(),
             closure,
             decode,

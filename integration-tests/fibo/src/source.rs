@@ -79,13 +79,18 @@ impl FiboRelease {
     }
 }
 
-/// Why the pinned source tree is unavailable.
+/// Why a FIBO source is unavailable.
 #[derive(Debug)]
 pub struct FetchError(String);
 
 impl FetchError {
-    fn io(path: &Path, error: &std::io::Error) -> Self {
+    pub(crate) fn io(path: &Path, error: &std::io::Error) -> Self {
         Self(format!("{}: {error}", path.display()))
+    }
+
+    /// A command that did not start or did not succeed.
+    pub(crate) fn command(command: &impl fmt::Debug, failure: &impl fmt::Display) -> Self {
+        Self(format!("{command:?}: {failure}"))
     }
 }
 
