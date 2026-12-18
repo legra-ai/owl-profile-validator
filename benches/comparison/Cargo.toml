@@ -1,0 +1,25 @@
+[package]
+name = "owl-profile-validator-comparison"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99.1"
+description = "Profile-check time and peak heap of owl-profile-validator against horned-profile"
+license = "Apache-2.0"
+publish = false
+
+# A standalone workspace: the published crate's manifest, CI and package
+# contents stay unaffected. Competitors are development dependencies only.
+[workspace]
+
+[dev-dependencies]
+owl-profile-validator = { path = "../.." }
+owl-functional-codec = "0.0.7"
+owl-structural-model = "2.3.29"
+tokio = { version = "1", features = ["macros", "rt"] }
+horned-owl = { version = "7.1.0", default-features = false }
+horned-profile = "7.1.0"
+
+[[bench]]
+name = "comparison"
+path = "bench.rs"
+harness = false
