@@ -146,12 +146,17 @@ async fn object_property_axiom_forms_per_profile() {
         true,
     )
     .await;
-    let irreflexive = A::IrreflexiveObjectProperty {
-        property: p(),
-        annotations: none(),
-    };
-    assert!(!admits(Profile::El, &irreflexive).await);
-    assert!(admits(Profile::Rl, &irreflexive).await);
+    // Profiles §3.1 lists irreflexivity for QL; the §3.2.5 grammar omits it.
+    expect(
+        property(|property, annotations| A::IrreflexiveObjectProperty {
+            property,
+            annotations,
+        }),
+        false,
+        false,
+        true,
+    )
+    .await;
     expect(
         A::DisjointObjectProperties {
             properties: OperandSet::try_new(vec![p(), q()]).unwrap(),

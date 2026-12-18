@@ -88,17 +88,19 @@ async fn ql_distinguishes_a_chain_from_a_single_subproperty_operand() {
 }
 
 #[tokio::test]
-async fn ql_does_not_diagnose_irreflexivity_from_the_conflicting_productions() {
+async fn ql_follows_its_grammar_and_excludes_irreflexivity() {
+    // Profiles §3.1 lists irreflexive properties as supported in QL; the
+    // `ObjectPropertyAxiom` production of §3.2.5 (and §6.2) omits them.
+    // The grammar defines the profile.
     let axiom: Axiom = Axiom::IrreflexiveObjectProperty {
         property: ObjectPropertyExpression::named(iri("p")),
         annotations: Default::default(),
     };
-    assert!(check_axiom_form(Profile::Ql, &axiom).await.is_none());
-    assert_eq!(
-        check_axiom_form(Profile::El, &axiom)
-            .await
-            .unwrap()
-            .condition,
-        AxiomFormCondition::ExcludedKind(AxiomKind::IrreflexiveObjectProperty),
-    );
+    for profile in [Profile::El, Profile::Ql] {
+        assert_eq!(
+            check_axiom_form(profile, &axiom).await.unwrap().condition,
+            AxiomFormCondition::ExcludedKind(AxiomKind::IrreflexiveObjectProperty),
+        );
+    }
+    assert!(check_axiom_form(Profile::Rl, &axiom).await.is_none());
 }

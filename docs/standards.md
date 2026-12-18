@@ -19,6 +19,26 @@ permalink: /standards/
 - **Promise profile membership from one check.** Run all applicable checks;
   see [The checks](checks/README.md).
 
+## W3C test cases with a wrong profile label
+
+The [approved OWL 2 test cases](https://www.w3.org/TR/owl2-conformance/#Test_Cases)
+say for each case whether its ontologies are in EL, QL and RL. A label covers
+every ontology of the case, not only the first one
+([Conformance §3.1.1.1](https://www.w3.org/TR/owl2-conformance/#Profile_and_Species_Identification_Tests)).
+For the cases below the label and the grammar of the Profiles document
+disagree. This library follows the grammar, and `tests/w3c_profile_labels.rs`
+pins each verdict.
+
+| Test case | Label | This library | Why |
+| --- | --- | --- | --- |
+| `WebOnt-backwardCompatibleWith-002` | EL, QL | not EL, not QL | The ontology is one annotation whose subject is an anonymous individual (a blank node). EL and QL have no anonymous individuals ([§2.2.1](https://www.w3.org/TR/owl2-profiles/#Entities), [§3.2.1](https://www.w3.org/TR/owl2-profiles/#Entities_2)); their complete grammars (§6.1, §6.2) have no `AnonymousIndividual := nodeID` rule. See [Individuals](checks/individuals.md#why-annotations-are-included). |
+| `WebOnt-I5.26-001`, `WebOnt-I5.26-002` | EL, QL | not EL, not QL | The ontology says a blank node belongs to a class (`_:x rdf:type _:B`). A class assertion takes an `Individual`, which EL and QL define as `Individual := NamedIndividual` (§2.2.1, §3.2.1). |
+| `WebOnt-I4.6-004` | not EL | EL | The two ontologies are `EquivalentClasses( :C1 :C2 )` and `SameIndividual( :C1 :C2 )`. EL keeps all assertions of the full language ([§2.2.5](https://www.w3.org/TR/owl2-profiles/#Axioms)); its complete grammar (§6.1) lists `SameIndividual`. The label "not QL" is right. |
+
+One disputed case has a correct label: `New-Feature-IrreflexiveProperty-001`
+is labelled "not QL", and
+[the QL grammar agrees](checks/profile-grammar.md#irreflexive-properties-are-not-in-ql).
+
 ## Conformance targets
 
 The shared RDF stack targets full [RDF 1.1](https://www.w3.org/TR/rdf11-concepts/)

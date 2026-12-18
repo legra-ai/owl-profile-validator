@@ -27,11 +27,30 @@ including the QL restriction on object-property chains. A violation borrows the
 offending axiom (with its annotations) and names the profile and the failed
 condition.
 
-> [!NOTE]
-> For QL, the check *abstains* on irreflexive properties: the
-> [feature overview](https://www.w3.org/TR/owl2-profiles/#Feature_Overview_2)
-> includes that form, but the [axiom grammar](https://www.w3.org/TR/owl2-profiles/#Axioms_2)
-> omits it.
+### Irreflexive properties are not in QL
+
+**Rule:** an axiom saying a property is irreflexive ("nothing is related to
+itself by this property", `IrreflexiveObjectProperty`) is reported for QL, as
+it is for EL. RL allows it.
+
+The Profiles document says two different things about this axiom:
+
+- its [feature overview for QL (§3.1)](https://www.w3.org/TR/owl2-profiles/#Feature_Overview_2),
+  a summary in prose, lists "irreflexive properties
+  (IrreflexiveObjectProperty)" among the supported axioms;
+- its [grammar for QL (§3.2.5)](https://www.w3.org/TR/owl2-profiles/#Axioms_2),
+  the formal list of what a QL ontology may contain, leaves it out of the
+  `ObjectPropertyAxiom` rule. The complete QL grammar in
+  [§6.2](https://www.w3.org/TR/owl2-profiles/#OWL_2_QL_2) leaves it out too.
+
+The grammar wins. The document's introduction says a profile is defined "by
+modifying the grammar"; the overview only summarises it. The
+[OWL 2 errata list](https://www.w3.org/2007/OWL/Errata) has no correction for
+either section. The approved W3C test case
+`New-Feature-IrreflexiveProperty-001` agrees with the grammar: it is labelled
+"not QL".
+
+Earlier versions of this library gave no verdict here.
 
 ## EL class expressions — `check_el_class_expressions`
 
