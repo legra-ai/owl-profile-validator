@@ -37,6 +37,11 @@ For the cases below the label and the grammar of the Profiles document
 disagree. This library follows the grammar, and `tests/w3c_profile_labels.rs`
 pins each verdict.
 
+The [owl2-conformance](https://legra-ai.github.io/owl2-conformance/) harness
+runs every approved case against this library; its
+[errata page](https://legra-ai.github.io/owl2-conformance/errata/#profile-labels-that-contradict-the-profiles-grammar)
+lists these label errors with the rest of the test-case errata.
+
 | Test case | Label | This library | Why |
 | --- | --- | --- | --- |
 | `WebOnt-backwardCompatibleWith-002` | EL, QL | not EL, not QL | The ontology is one annotation whose subject is an anonymous individual (a blank node). EL and QL have no anonymous individuals ([§2.2.1](https://www.w3.org/TR/owl2-profiles/#Entities), [§3.2.1](https://www.w3.org/TR/owl2-profiles/#Entities_2)); their complete grammars (§6.1, §6.2) have no `AnonymousIndividual := nodeID` rule. See [Individuals](checks/individuals.md#why-annotations-are-included). |
