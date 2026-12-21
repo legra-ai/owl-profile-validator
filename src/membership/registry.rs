@@ -18,10 +18,11 @@ use crate::{
     DocumentId,
     cooperative::Cooperation,
     membership::{
+        error::MembershipError,
         item::ClosureItem,
-        scan::{MembershipError, MembershipScan},
+        scan::MembershipScan,
+        selection::TargetSelection,
         sink::{SinkFlow, ViolationSink},
-        verdict::Verdict,
     },
 };
 
@@ -29,9 +30,11 @@ use crate::{
 /// typed error, the sink's, or a broken document protocol.
 type ResolvedError<R, K> = MembershipError<RegistryErrorOf<R>, K>;
 
-impl MembershipScan<BlankNodeId> {
+impl<T: TargetSelection> MembershipScan<BlankNodeId, T> {
     /// Validate the imports closure `resolution` holds, reading every
-    /// document through `registry` and its pool, and return the verdict.
+    /// document through `registry` and its pool, and return the answer: one
+    /// verdict for a single target, one per target for a set. A set of
+    /// targets still reads, pins and releases each document once.
     ///
     /// Documents are visited in dependency order, imported ontologies
     /// first, one at a time: the document is pinned in the pool, its
@@ -45,7 +48,7 @@ impl MembershipScan<BlankNodeId> {
     ///
     /// The next item is pulled only after the previous one has been
     /// checked, its violations delivered and the item dropped. Reading
-    /// stops when the sink asks to stop. The future is `Send`.
+    /// stops when the sink has stopped every target. The future is `Send`.
     ///
     /// # Errors
     ///
@@ -61,7 +64,7 @@ impl MembershipScan<BlankNodeId> {
         registry: &R,
         resolution: &Resolution<ContentOf<R>>,
         sink: &mut K,
-    ) -> Result<Verdict, ResolvedError<R, K::Error>>
+    ) -> Result<T::Answer, ResolvedError<R, K::Error>>
     where
         R: OntologyRegistry,
         K: ViolationSink + Send,

@@ -50,8 +50,8 @@ pub enum UndecidedReason {
         /// The first item holding such a literal.
         first: Site,
     },
-    /// The sink stopped the scan before the check had seen the whole
-    /// closure.
+    /// The sink stopped the scan, or stopped it for this target, before
+    /// the check had seen the whole closure.
     Stopped,
     /// The documents of the closure were interleaved under a check that
     /// needs each document's axioms to be contiguous.
@@ -181,6 +181,12 @@ impl Verdict {
         }
     }
 
+    /// What the closure was validated against.
+    #[must_use]
+    pub const fn target(&self) -> Target {
+        self.report().target()
+    }
+
     /// True only for [`Verdict::Member`].
     #[must_use]
     pub const fn is_member(&self) -> bool {
@@ -188,7 +194,7 @@ impl Verdict {
     }
 }
 
-/// The running outcome of every check during a scan.
+/// The running outcome of every check for one target during a scan.
 #[derive(Debug)]
 pub(super) struct Ledger {
     target: Target,
@@ -212,6 +218,10 @@ impl Ledger {
                 Applicability::NotApplicable => Entry::Settled(CheckOutcome::NotApplicable),
             }),
         }
+    }
+
+    pub(super) const fn target(&self) -> Target {
+        self.target
     }
 
     /// Count one violation of `check`. A violation outranks an earlier

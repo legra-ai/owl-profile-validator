@@ -10,7 +10,7 @@ impl FiboRun {
     /// Checks that ended without a verdict, such as on budget exhaustion,
     /// with the target whose scan ran them.
     pub fn without_verdict(&self) -> impl Iterator<Item = (Target, CheckKind)> + '_ {
-        self.targets.iter().flat_map(|report| {
+        self.scan.targets.iter().flat_map(|report| {
             let target = report.target();
             report
                 .verdict
@@ -95,13 +95,14 @@ impl FiboRun {
     fn write_targets(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
-            "verdicts (one MembershipScan per target; every scan saw every item):"
+            "verdicts (one MembershipScan over all four targets, {:.2?} inside the scan):",
+            self.scan.elapsed
         )?;
-        let dl = self
-            .targets
+        let targets = &self.scan.targets;
+        let dl = targets
             .iter()
             .find(|report| report.target() == Target::OwlDl);
-        for report in &self.targets {
+        for report in targets {
             report.write(f, dl)?;
         }
         Ok(())
@@ -109,8 +110,8 @@ impl FiboRun {
 }
 
 impl TargetReport {
-    /// Whether a profile scan repeats this check with the outcome the OWL 2
-    /// DL scan already printed.
+    /// Whether a profile's report repeats this check with the outcome the
+    /// OWL 2 DL report already printed.
     fn repeats(&self, dl: Option<&Self>, check: CheckKind) -> bool {
         self.target() != Target::OwlDl
             && check.scope() == CheckScope::OwlDl
@@ -128,11 +129,10 @@ impl TargetReport {
         };
         writeln!(
             f,
-            "{}: {verdict} ({} documents, {} axioms, {:.2?} inside the scan)",
+            "{}: {verdict} ({} documents, {} axioms)",
             self.target(),
             membership.documents(),
-            membership.axioms(),
-            self.elapsed
+            membership.axioms()
         )?;
         let mut repeated = 0usize;
         for (check, outcome) in membership.outcomes() {
@@ -155,7 +155,7 @@ impl TargetReport {
         if repeated > 0 {
             writeln!(
                 f,
-                "  {repeated} OWL 2 DL checks: same outcomes as in the OWL 2 DL scan"
+                "  {repeated} OWL 2 DL checks: shared with OWL 2 DL, same outcomes"
             )?;
         }
         Ok(())

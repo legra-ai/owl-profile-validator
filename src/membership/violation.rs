@@ -13,7 +13,7 @@ use crate::{
     MissingEntityDeclaration, NonSimplePropertyViolation, OntologyAnnotationAnonymousViolation,
     OntologyIriPosition, QlClassViolation, ReservedDeclaration, RlClassViolation,
     RlPredefinedPropertyViolation, TopDataPropertyViolation, UndefinedDatatype,
-    membership::{check_kind::CheckKind, item::Site},
+    membership::{check_kind::CheckKind, item::Site, target_set::TargetSet},
 };
 
 /// One violation, handed to a [`ViolationSink`](crate::ViolationSink) while
@@ -28,6 +28,11 @@ pub struct Violation<'a, B = BlankNodeId> {
     pub site: Site,
     /// What the check found.
     pub evidence: Evidence<'a, B>,
+    /// The targets the violation counts against: every one of them is "not
+    /// a member" because of it. A violation of an OWL 2 DL restriction
+    /// names every target the scan still works for; a violation of a
+    /// profile's own rule names that profile alone.
+    pub targets: TargetSet,
 }
 
 impl<B> Violation<'_, B> {

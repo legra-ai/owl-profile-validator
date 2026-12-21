@@ -11,7 +11,7 @@ use crate::{
     catalog::Catalog,
     closure::ImportsClosure,
     decode::DecodeReport,
-    membership::{GENEROUS_BUDGET, TargetReport, TargetScans},
+    membership::{AllTargetsScan, GENEROUS_BUDGET, ScanReport},
     quickstart::{MergedFile, Quickstart},
     rss::PeakRss,
     source::FiboRelease,
@@ -159,20 +159,20 @@ pub struct FiboRun {
     pub catalog_entries: usize,
     pub closure: ImportsClosure,
     pub decode: DecodeReport,
-    /// One report per target, in `Target::ALL` order.
-    pub targets: Vec<TargetReport>,
+    /// The one scan's report for every target.
+    pub scan: ScanReport,
     pub peaks: Phases,
     pub total: Duration,
 }
 
 impl FiboRun {
     /// Acquire the documents, discover the closure, then stream its items once
-    /// through the validator's scan of every target.
+    /// through the validator's one scan of all four targets.
     ///
     /// # Errors
     ///
     /// Returns a description of an acquisition or catalog failure, or of a
-    /// closure the scans refuse.
+    /// closure the scan refuses.
     pub async fn execute(config: RunConfig) -> Result<Self, String> {
         let start = Instant::now();
         let Acquired {
@@ -184,11 +184,11 @@ impl FiboRun {
         let root = tree.join(&relative_root);
         let closure = ImportsClosure::discover(&root, &catalog).await;
         let after_discovery = PeakRss::now().map_err(|e| e.to_string())?;
-        let mut scans = TargetScans::new(config.budget);
-        let decode = DecodeReport::decode(&closure, &mut scans)
+        let mut scan = AllTargetsScan::new(config.budget);
+        let decode = DecodeReport::decode(&closure, &mut scan)
             .await
             .map_err(|error| format!("the closure is not scannable: {error}"))?;
-        let targets = scans.finish().await;
+        let scan = scan.finish().await;
         let after_checks = PeakRss::now().map_err(|e| e.to_string())?;
         Ok(Self {
             tree,
@@ -197,7 +197,7 @@ impl FiboRun {
             catalog_entries: catalog.len(),
             closure,
             decode,
-            targets,
+            scan,
             peaks: Phases {
                 after_discovery,
                 after_checks,

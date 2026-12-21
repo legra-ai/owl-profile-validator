@@ -1,6 +1,6 @@
-//! The single streaming pass that runs every check of a target.
+//! The single streaming pass that runs every check of the selected targets.
 
-use std::{convert::Infallible, fmt, future::poll_fn, hash::Hash, pin::pin};
+use std::{convert::Infallible, future::poll_fn, hash::Hash, pin::pin};
 
 use futures_core::Stream;
 use owl_structural_model::{Annotation, BlankNodeId, OntologyId, OwlLiteral};
@@ -10,117 +10,104 @@ use crate::{
     cooperative::Cooperation,
     membership::{
         budget::CheckBudget,
-        check_kind::{CheckKind, CheckSubject},
+        check_kind::CheckSubject,
         closure_checks::{ClosureChecks, Ending, Settlement},
         documents::Documents,
-        item::{ClosureInputError, ClosureItem, Site},
+        error::MembershipError,
+        item::{ClosureItem, Site},
         local_checks::Finding,
+        run::CheckRun,
+        selection::TargetSelection,
         sink::{SinkFlow, ViolationSink},
+        tally::Tally,
         target::Target,
-        verdict::{Ledger, UndecidedReason, Verdict},
+        target_set::TargetSet,
+        verdict::UndecidedReason,
         violation::Violation,
     },
 };
 
-/// Why a membership scan ended without a verdict.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MembershipError<S, K> {
-    /// The closure source failed.
-    Source(S),
-    /// The violation sink failed.
-    Sink(K),
-    /// The closure stream did not follow the document protocol.
-    Input(ClosureInputError),
-}
-
-impl<K> MembershipError<Infallible, K> {
-    /// The same error for a caller whose own closure source can fail:
-    /// [`MembershipScan::observe`] has no source, so its error names none.
-    #[must_use]
-    pub fn with_source<S>(self) -> MembershipError<S, K> {
-        match self {
-            Self::Source(never) => match never {},
-            Self::Sink(error) => MembershipError::Sink(error),
-            Self::Input(error) => MembershipError::Input(error),
-        }
-    }
-}
-
-impl<S: fmt::Display, K: fmt::Display> fmt::Display for MembershipError<S, K> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Source(error) => write!(formatter, "closure source failed: {error}"),
-            Self::Sink(error) => write!(formatter, "violation sink failed: {error}"),
-            Self::Input(error) => error.fmt(formatter),
-        }
-    }
-}
-
-impl<S: std::error::Error, K: std::error::Error> std::error::Error for MembershipError<S, K> {}
-
 /// Decides whether an imports closure is in an OWL 2 profile, or satisfies
 /// the OWL 2 DL restrictions, in one pass.
 ///
-/// The scan runs every check that [`CheckKind::applicability`] lists for the
-/// target: each item is offered to every per-item check and to every
-/// closure-wide check, then dropped. Violations go to a [`ViolationSink`]
-/// one at a time; the [`Verdict`] carries one outcome per check.
+/// The scan is created for a single [`Target`] and returns one
+/// [`Verdict`](crate::Verdict), or for a [`TargetSet`] and returns
+/// [`Verdicts`](crate::Verdicts), one per target. Either way the closure is
+/// read once and each check is executed once: every target includes the
+/// OWL 2 DL restrictions, so their checks and the state they keep are
+/// shared, and only the rules of each selected profile are added. Asking
+/// about all four targets therefore costs little more than asking about one.
+///
+/// The scan runs every check that [`CheckKind::applicability`] lists for a
+/// selected target: each item is offered to every per-item check and to
+/// every closure-wide check, then dropped. Violations go to a
+/// [`ViolationSink`] one at a time, each naming the targets it counts
+/// against; every verdict carries one outcome per check.
 ///
 /// [`scan`](Self::scan) pulls the closure from a stream. A caller that
 /// produces the items itself calls [`observe`](Self::observe) for each one
 /// and then [`finish`](Self::finish).
-pub struct MembershipScan<B = BlankNodeId> {
-    target: Target,
-    // bounded: fixed lists of checks, independent of the input.
-    header_checks: Vec<CheckKind>,
-    annotation_checks: Vec<CheckKind>,
-    axiom_checks: Vec<CheckKind>,
+///
+/// [`CheckKind::applicability`]: crate::CheckKind::applicability
+pub struct MembershipScan<B = BlankNodeId, T = Target> {
+    selection: T,
+    // bounded: fixed lists of check executions, independent of the input.
+    header_runs: Vec<CheckRun>,
+    annotation_runs: Vec<CheckRun>,
+    axiom_runs: Vec<CheckRun>,
     closure: ClosureChecks<B>,
-    ledger: Ledger,
+    tally: Tally,
     documents: Documents,
     next_axiom: AxiomPosition,
-    stopped: bool,
 }
 
-impl<B: Clone + Eq + Hash + Send + Sync + 'static> MembershipScan<B> {
-    /// Prepare every check of `target`, giving each closure-wide check
-    /// `budget`.
+impl<B, T> MembershipScan<B, T>
+where
+    B: Clone + Eq + Hash + Send + Sync + 'static,
+    T: TargetSelection,
+{
+    /// Prepare every check of `selection` — one [`Target`] or a
+    /// [`TargetSet`] — giving each closure-wide check `budget`.
     #[must_use]
-    pub fn new(target: Target, budget: CheckBudget) -> Self {
-        let checks_of = |subject: CheckSubject| {
-            CheckKind::ALL
-                .into_iter()
-                .filter(|check| check.subject() == subject && check.runs_for(target))
-                .collect()
-        };
+    pub fn new(selection: T, budget: CheckBudget) -> Self {
+        let selected = selection.targets();
         Self {
-            target,
-            header_checks: checks_of(CheckSubject::OntologyHeader),
-            annotation_checks: checks_of(CheckSubject::OntologyAnnotation),
-            axiom_checks: checks_of(CheckSubject::Axiom),
-            closure: ClosureChecks::new(target, budget),
-            ledger: Ledger::new(target),
+            selection,
+            header_runs: CheckRun::of(CheckSubject::OntologyHeader, selected),
+            annotation_runs: CheckRun::of(CheckSubject::OntologyAnnotation, selected),
+            axiom_runs: CheckRun::of(CheckSubject::Axiom, selected),
+            closure: ClosureChecks::new(selected, budget),
+            tally: Tally::new(selected),
             documents: Documents::default(),
             next_axiom: AxiomPosition::FIRST,
-            stopped: false,
         }
     }
 
     /// What the closure is validated against.
     #[must_use]
-    pub const fn target(&self) -> Target {
-        self.target
+    pub fn targets(&self) -> TargetSet {
+        self.tally.selected()
+    }
+
+    /// [`SinkFlow::Stop`] once the sink has stopped every target.
+    const fn flow(&self) -> SinkFlow {
+        match self.tally.active() {
+            Some(_) => SinkFlow::Continue,
+            None => SinkFlow::Stop,
+        }
     }
 
     /// Offer the next item of the closure to every check.
     ///
-    /// Returns [`SinkFlow::Stop`] once the sink has asked to stop; further
-    /// items are then ignored.
+    /// Returns [`SinkFlow::Stop`] once the sink has stopped every target;
+    /// further items are then ignored. Otherwise returns
+    /// [`SinkFlow::Continue`], also while only some targets are stopped.
     ///
     /// # Errors
     ///
-    /// Returns the sink's error, or a [`ClosureInputError`] when the item
-    /// does not follow the document protocol of [`ClosureItem`].
+    /// Returns the sink's error, or a
+    /// [`ClosureInputError`](crate::ClosureInputError) when the item does
+    /// not follow the document protocol of [`ClosureItem`].
     pub async fn observe<K>(
         &mut self,
         item: &ClosureItem<OwlLiteral, B>,
@@ -130,10 +117,10 @@ impl<B: Clone + Eq + Hash + Send + Sync + 'static> MembershipScan<B> {
         K: ViolationSink<B> + Send,
         K::Error: Send,
     {
-        if self.stopped {
+        if self.tally.active().is_none() {
             return Ok(SinkFlow::Stop);
         }
-        let flow = match item {
+        match item {
             ClosureItem::Ontology { document, id } => {
                 self.documents
                     .open(*document, self.next_axiom)
@@ -157,67 +144,61 @@ impl<B: Clone + Eq + Hash + Send + Sync + 'static> MembershipScan<B> {
             }
         }
         .map_err(MembershipError::Sink)?;
-        self.stopped = flow == SinkFlow::Stop;
-        Ok(flow)
+        Ok(self.flow())
     }
 
-    /// The verdict after the last item.
+    /// The answer after the last item: one verdict for a single target, one
+    /// per target for a set.
     ///
     /// # Errors
     ///
     /// Returns the sink's error when it cannot take a violation that a
     /// closure-wide check reports at the end of the closure.
-    pub async fn finish<K>(mut self, sink: &mut K) -> Result<Verdict, K::Error>
+    pub async fn finish<K>(mut self, sink: &mut K) -> Result<T::Answer, K::Error>
     where
         K: ViolationSink<B> + Send,
         K::Error: Send,
     {
-        let documents = self.documents.count();
-        let axioms = self.next_axiom.ordinal();
-        if self.stopped {
-            return Ok(self
-                .ledger
-                .verdict(UndecidedReason::Stopped, documents, axioms));
+        if let Some(active) = self.tally.active() {
+            let ended = self.closure.finish(active).await;
+            Self::settle(&mut self.tally, &self.documents, ended, sink).await?;
         }
-        let ended = self.closure.finish().await;
-        let flow = Self::settle(&mut self.ledger, &self.documents, ended, sink).await?;
-        if flow == SinkFlow::Stop {
-            return Ok(self
-                .ledger
-                .verdict(UndecidedReason::Stopped, documents, axioms));
-        }
-        // The per-item checks have now seen every item.
-        for check in self
-            .header_checks
+        // The per-item checks have now seen every item, for the targets the
+        // sink did not stop.
+        for run in self
+            .header_runs
             .iter()
-            .chain(&self.annotation_checks)
-            .chain(&self.axiom_checks)
+            .chain(&self.annotation_runs)
+            .chain(&self.axiom_runs)
         {
-            self.ledger.passed(*check);
+            if let Some(targets) = self.tally.live(run.targets()) {
+                self.tally.passed(run.check(), targets);
+            }
         }
-        Ok(self
-            .ledger
-            .verdict(UndecidedReason::NotExecuted, documents, axioms))
+        let verdicts = self
+            .tally
+            .verdicts(self.documents.count(), self.next_axiom.ordinal());
+        Ok(self.selection.answer(verdicts))
     }
 
     /// Pull the closure from `items` one item at a time and return the
-    /// verdict.
+    /// answer: one verdict for a single target, one per target for a set.
     ///
     /// The next item is requested only after the previous one has been
     /// checked, its violations delivered and the item dropped. Pulling stops
-    /// when the sink asks to stop. The scan hands control back to the
-    /// executor at a fixed interval, even when the stream and the sink are
-    /// always ready.
+    /// when the sink has stopped every target. The scan hands control back
+    /// to the executor at a fixed interval, even when the stream and the
+    /// sink are always ready.
     ///
     /// # Errors
     ///
     /// Returns the source's error, the sink's error, or a
-    /// [`ClosureInputError`].
+    /// [`ClosureInputError`](crate::ClosureInputError).
     pub async fn scan<S, E, K>(
         mut self,
         items: S,
         sink: &mut K,
-    ) -> Result<Verdict, MembershipError<E, K::Error>>
+    ) -> Result<T::Answer, MembershipError<E, K::Error>>
     where
         S: Stream<Item = Result<ClosureItem<OwlLiteral, B>, E>> + Send,
         E: Send,
@@ -226,7 +207,7 @@ impl<B: Clone + Eq + Hash + Send + Sync + 'static> MembershipScan<B> {
     {
         let mut items = pin!(items);
         let mut cooperation = Cooperation::new();
-        while !self.stopped {
+        while self.tally.active().is_some() {
             let Some(item) = poll_fn(|context| items.as_mut().poll_next(context)).await else {
                 break;
             };
@@ -244,19 +225,19 @@ impl<B: Clone + Eq + Hash + Send + Sync + 'static> MembershipScan<B> {
         document: DocumentId,
         id: &OntologyId,
         sink: &mut K,
-    ) -> Result<SinkFlow, K::Error>
+    ) -> Result<(), K::Error>
     where
         K: ViolationSink<B> + Send,
     {
         let site = Site::Ontology(document);
-        for check in &self.header_checks {
-            let finding = check.judge_ontology(id).await;
-            if Self::deliver(&mut self.ledger, *check, site, finding, sink).await? == SinkFlow::Stop
-            {
-                return Ok(SinkFlow::Stop);
-            }
+        for run in &self.header_runs {
+            let Some(targets) = self.tally.live(run.targets()) else {
+                continue;
+            };
+            let finding = run.check().judge_ontology(id).await;
+            Self::deliver(&mut self.tally, run, targets, site, finding, sink).await?;
         }
-        Ok(SinkFlow::Continue)
+        Ok(())
     }
 
     async fn observe_annotation<K>(
@@ -264,7 +245,7 @@ impl<B: Clone + Eq + Hash + Send + Sync + 'static> MembershipScan<B> {
         document: DocumentId,
         annotation: &Annotation<OwlLiteral, B>,
         sink: &mut K,
-    ) -> Result<SinkFlow, K::Error>
+    ) -> Result<(), K::Error>
     where
         K: ViolationSink<B> + Send,
     {
@@ -272,23 +253,24 @@ impl<B: Clone + Eq + Hash + Send + Sync + 'static> MembershipScan<B> {
             document,
             annotation: self.documents.annotation(),
         };
-        for check in &self.annotation_checks {
-            let finding = check
-                .judge_ontology_annotation(self.target, annotation)
+        for run in &self.annotation_runs {
+            let Some(targets) = self.tally.live(run.targets()) else {
+                continue;
+            };
+            let finding = run
+                .check()
+                .judge_ontology_annotation(run.profile(), annotation)
                 .await;
-            if Self::deliver(&mut self.ledger, *check, site, finding, sink).await? == SinkFlow::Stop
-            {
-                return Ok(SinkFlow::Stop);
-            }
+            Self::deliver(&mut self.tally, run, targets, site, finding, sink).await?;
         }
-        Ok(SinkFlow::Continue)
+        Ok(())
     }
 
     async fn observe_axiom<K>(
         &mut self,
         scoped: &ScopedAxiom<OwlLiteral, B>,
         sink: &mut K,
-    ) -> Result<SinkFlow, K::Error>
+    ) -> Result<(), K::Error>
     where
         K: ViolationSink<B> + Send,
     {
@@ -298,75 +280,92 @@ impl<B: Clone + Eq + Hash + Send + Sync + 'static> MembershipScan<B> {
             document: scoped.document(),
             position,
         };
-        for check in &self.axiom_checks {
-            let finding = check.judge_axiom(self.target, scoped.axiom()).await;
-            if Self::deliver(&mut self.ledger, *check, site, finding, sink).await? == SinkFlow::Stop
-            {
-                return Ok(SinkFlow::Stop);
-            }
+        for run in &self.axiom_runs {
+            let Some(targets) = self.tally.live(run.targets()) else {
+                continue;
+            };
+            let finding = run.check().judge_axiom(run.profile(), scoped.axiom()).await;
+            Self::deliver(&mut self.tally, run, targets, site, finding, sink).await?;
         }
-        let ended = self.closure.observe(position, scoped).await;
-        Self::settle(&mut self.ledger, &self.documents, ended, sink).await
+        let Some(active) = self.tally.active() else {
+            return Ok(());
+        };
+        let ended = self.closure.observe(active, position, scoped).await;
+        Self::settle(&mut self.tally, &self.documents, ended, sink).await
     }
 
-    /// Record one per-item finding and hand a violation to the sink.
+    /// Record one per-item finding against `targets`, the targets of `run`
+    /// the scan still works for, and hand a violation to the sink.
     async fn deliver<K>(
-        ledger: &mut Ledger,
-        check: CheckKind,
+        tally: &mut Tally,
+        run: &CheckRun,
+        targets: TargetSet,
         site: Site,
         finding: Finding<'_, B>,
         sink: &mut K,
-    ) -> Result<SinkFlow, K::Error>
+    ) -> Result<(), K::Error>
     where
         K: ViolationSink<B> + Send,
     {
+        let check = run.check();
         match finding {
-            Finding::Clean => Ok(SinkFlow::Continue),
+            Finding::Clean => {}
             Finding::Violation(evidence) => {
-                ledger.violated(check);
-                sink.report(Violation { site, evidence }).await
+                tally.violated(check, targets);
+                let violation = Violation {
+                    site,
+                    evidence,
+                    targets,
+                };
+                tally.heed(sink.report(violation).await?);
             }
-            Finding::LiteralBeyondLimits => {
-                ledger.undecided(check, UndecidedReason::LiteralBeyondLimits { first: site });
-                Ok(SinkFlow::Continue)
-            }
-            Finding::NotExecuted => {
-                ledger.undecided(check, UndecidedReason::NotExecuted);
-                Ok(SinkFlow::Continue)
-            }
+            Finding::LiteralBeyondLimits => tally.undecided(
+                check,
+                targets,
+                UndecidedReason::LiteralBeyondLimits { first: site },
+            ),
+            Finding::NotExecuted => tally.undecided(check, targets, UndecidedReason::NotExecuted),
         }
+        Ok(())
     }
 
-    /// Record the closure-wide checks that ended and hand their violations
-    /// to the sink.
+    /// Record the closure-wide checks that ended, for the targets the scan
+    /// still works for, and hand their violations to the sink.
     async fn settle<K>(
-        ledger: &mut Ledger,
+        tally: &mut Tally,
         documents: &Documents,
         ended: Vec<Settlement<B>>,
         sink: &mut K,
-    ) -> Result<SinkFlow, K::Error>
+    ) -> Result<(), K::Error>
     where
         K: ViolationSink<B> + Send,
     {
-        let mut flow = SinkFlow::Continue;
         for Settlement { check, ending } in ended {
+            // A check whose targets the sink has stopped meanwhile is cut
+            // short like the rest of their scan.
+            let Some(targets) = tally.live_for(check) else {
+                continue;
+            };
             match ending {
-                Ending::Passed => ledger.passed(check),
-                Ending::GaveUp(reason) => ledger.undecided(check, reason),
+                Ending::Passed => tally.passed(check, targets),
+                Ending::GaveUp(reason) => tally.undecided(check, targets, reason),
                 Ending::Violated { position, evidence } => {
-                    ledger.violated(check);
+                    tally.violated(check, targets);
                     // Every position a check reports is one this scan
                     // assigned to an axiom, after its document's header.
                     let Some(document) = documents.document_of(position) else {
                         continue;
                     };
                     let site = Site::Axiom { document, position };
-                    if flow == SinkFlow::Continue {
-                        flow = sink.report(Violation { site, evidence }).await?;
-                    }
+                    let violation = Violation {
+                        site,
+                        evidence,
+                        targets,
+                    };
+                    tally.heed(sink.report(violation).await?);
                 }
             }
         }
-        Ok(flow)
+        Ok(())
     }
 }

@@ -7,14 +7,15 @@
 use owl_structural_model::{Annotation, Axiom, OntologyId, OwlLiteral};
 
 use crate::{
-    check_annotation_anonymous_individuals, check_assertion_individuals, check_axiom_data_ranges,
-    check_axiom_form, check_axiom_literal_datatypes, check_axiom_literal_lexical_forms,
-    check_datatype_declaration, check_el_axiom_object_properties, check_el_class_expressions,
+    Profile, check_annotation_anonymous_individuals, check_assertion_individuals,
+    check_axiom_data_ranges, check_axiom_form, check_axiom_literal_datatypes,
+    check_axiom_literal_lexical_forms, check_datatype_declaration,
+    check_el_axiom_object_properties, check_el_class_expressions,
     check_ontology_annotation_anonymous_individuals, check_ontology_annotation_literal_datatypes,
     check_ontology_annotation_literal_lexical_forms, check_ql_class_positions,
     check_reserved_ontology_iri, check_rl_class_positions, check_rl_predefined_properties,
     check_top_data_property_usage,
-    membership::{check_kind::CheckKind, target::Target, violation::Evidence},
+    membership::{check_kind::CheckKind, violation::Evidence},
 };
 
 /// What one check found in one item.
@@ -25,8 +26,8 @@ pub(super) enum Finding<'a, B> {
     Violation(Evidence<'a, B>),
     /// A literal beyond the lexical validator's limits.
     LiteralBeyondLimits,
-    /// The check does not judge this kind of item, or needs a profile the
-    /// target does not have.
+    /// The check does not judge this kind of item, or needs a profile and
+    /// was given none.
     NotExecuted,
 }
 
@@ -81,14 +82,14 @@ impl CheckKind {
         }
     }
 
-    /// Judge one ontology annotation, nested annotations included.
+    /// Judge one ontology annotation, nested annotations included, under
+    /// the rule of `profile` where the check has one per profile.
     pub(super) async fn judge_ontology_annotation<B: Send + Sync>(
         self,
-        target: Target,
+        profile: Option<Profile>,
         annotation: &Annotation<OwlLiteral, B>,
     ) -> Finding<'_, B> {
         let annotations = std::slice::from_ref(annotation);
-        let profile = target.profile();
         match (self, profile) {
             (Self::OntologyAnnotationLiteralDatatypes, Some(profile)) => Finding::of(
                 check_ontology_annotation_literal_datatypes(profile, annotations).await,
@@ -147,13 +148,13 @@ impl CheckKind {
         }
     }
 
-    /// Judge one axiom on its own.
+    /// Judge one axiom on its own, under the rule of `profile` where the
+    /// check has one per profile.
     pub(super) async fn judge_axiom<B: Send + Sync>(
         self,
-        target: Target,
+        profile: Option<Profile>,
         axiom: &Axiom<OwlLiteral, B>,
     ) -> Finding<'_, B> {
-        let profile = target.profile();
         match (self, profile) {
             (Self::AxiomForm, Some(profile)) => {
                 Finding::of(check_axiom_form(profile, axiom).await, Evidence::AxiomForm)

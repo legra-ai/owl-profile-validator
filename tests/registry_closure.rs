@@ -21,6 +21,9 @@ use owl_structural_model::{
 };
 use tempfile::TempDir;
 
+#[path = "registry_closure/several_targets.rs"]
+mod several_targets;
+
 const EX: &str = "http://example.org/";
 const RDFS: &str = "http://www.w3.org/2000/01/rdf-schema#";
 const XSD: &str = "http://www.w3.org/2001/XMLSchema#";

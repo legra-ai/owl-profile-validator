@@ -13,7 +13,7 @@ use common::closure::{Item, Recorded, class, closure, declare_class, header};
 use futures_util::stream;
 use owl_profile_validator::{
     CheckBudget, ClosureItem, DiscardViolations, DocumentId, MembershipScan, Profile, SinkFlow,
-    Target, Verdict,
+    Target, TargetSet, Verdict,
 };
 use owl_structural_model::Axiom;
 
@@ -43,6 +43,37 @@ async fn a_scan_runs_on_a_multi_threaded_executor() {
         assert!(verdict.unwrap().is_member(), "{target}");
         assert_eq!(violations, 0);
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scan_over_several_targets_runs_on_a_multi_threaded_executor() {
+    // `tokio::spawn` only compiles while the scan future is `Send`.
+    let scan = tokio::spawn(async move {
+        let source = stream::iter(subclasses(64).into_iter().map(Ok::<_, Infallible>));
+        let mut sink = Recorded::default();
+        let verdicts = MembershipScan::new(TargetSet::ALL, CheckBudget::UNLIMITED)
+            .scan(source, &mut sink)
+            .await;
+        (verdicts, sink.seen.len())
+    });
+    let (verdicts, violations) = scan.await.unwrap();
+    let members: Vec<Target> = verdicts.unwrap().members().collect();
+    assert_eq!(members, Target::ALL);
+    assert_eq!(violations, 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn observing_item_by_item_for_several_targets_runs_on_a_multi_threaded_executor() {
+    let scan = tokio::spawn(async move {
+        let mut scan = MembershipScan::new(TargetSet::PROFILES, CheckBudget::UNLIMITED);
+        let mut sink = DiscardViolations;
+        for item in subclasses(8) {
+            let flow = scan.observe(&item, &mut sink).await.unwrap();
+            assert_eq!(flow, SinkFlow::Continue);
+        }
+        scan.finish(&mut sink).await
+    });
+    assert_eq!(scan.await.unwrap().unwrap().members().count(), 3);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -81,6 +112,18 @@ fn a_scan_yields_even_when_the_stream_and_the_sink_are_always_ready() {
         .scan(source, &mut sink);
     let (verdict, yields) = drive(scan);
     assert!(matches!(verdict, Ok(Verdict::Member(_))));
+    // One yield per 256 items at least.
+    assert!(yields >= AXIOMS / 256, "{yields} yields");
+}
+
+#[test]
+fn a_scan_over_several_targets_yields_like_a_scan_for_one() {
+    const AXIOMS: usize = 2_000;
+    let source = stream::iter(subclasses(AXIOMS).into_iter().map(Ok::<_, Infallible>));
+    let mut sink = DiscardViolations;
+    let scan = MembershipScan::new(TargetSet::ALL, CheckBudget::UNLIMITED).scan(source, &mut sink);
+    let (verdicts, yields) = drive(scan);
+    assert_eq!(verdicts.unwrap().members().count(), 4);
     // One yield per 256 items at least.
     assert!(yields >= AXIOMS / 256, "{yields} yields");
 }

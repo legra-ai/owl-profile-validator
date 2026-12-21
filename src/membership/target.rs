@@ -34,6 +34,16 @@ impl Target {
         Self::Profile(Profile::Rl),
     ];
 
+    /// The position of the target in [`Self::ALL`].
+    pub(super) const fn index(self) -> usize {
+        match self {
+            Self::OwlDl => 0,
+            Self::Profile(Profile::El) => 1,
+            Self::Profile(Profile::Ql) => 2,
+            Self::Profile(Profile::Rl) => 3,
+        }
+    }
+
     /// The profile of a profile target.
     #[must_use]
     pub const fn profile(self) -> Option<Profile> {

@@ -17,6 +17,6 @@ mod source;
 mod summary;
 mod vocabulary;
 
-pub use membership::{GENEROUS_BUDGET, TargetReport};
+pub use membership::{GENEROUS_BUDGET, ScanReport, TargetReport};
 pub use quickstart::{MergedFile, Quickstart, Sha256Digest};
 pub use run::{FiboRun, RunConfig, Source};

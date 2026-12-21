@@ -1,5 +1,5 @@
-//! The validator's entry point over the closure: one `MembershipScan` per
-//! target, all fed by the same pass.
+//! The validator's entry point over the closure: one `MembershipScan` for
+//! all four targets, fed by one pass.
 //!
 //! The harness assembles no verdict itself. Which checks run for a target is
 //! the library's decision; this module only records what each scan reports.
@@ -11,8 +11,9 @@ use std::{
 
 use owl_profile_validator::{
     CheckBudget, CheckKind, ClosureInputError, ClosureItem, MembershipError, MembershipScan,
-    SinkFlow, Target, Verdict, Violation, ViolationSink,
+    SinkFlow, Target, TargetSet, Verdict, Violation, ViolationSink,
 };
+use owl_structural_model::BlankNodeId;
 
 use crate::summary::summarize;
 
@@ -20,114 +21,88 @@ use crate::summary::summarize;
 /// exhaustion is a finding about the check rather than about the input.
 pub const GENEROUS_BUDGET: CheckBudget = CheckBudget::new(1 << 40);
 
-/// Keeps the first violation of each check as one line and drops the rest:
-/// the scan's report already counts them.
+/// The first violation of each check, as one line.
+type FirstLines = [Option<String>; CheckKind::COUNT];
+
+/// Keeps, per target, the first violation of each check as one line and
+/// drops the rest: the scan's reports already count them.
 #[derive(Debug)]
 struct FirstPerCheck {
-    // bounded: one line per check kind.
-    first: [Option<String>; CheckKind::COUNT],
+    // bounded: one line per target and check kind, in `Target::ALL` order.
+    first: [FirstLines; Target::ALL.len()],
 }
 
 impl ViolationSink for FirstPerCheck {
     type Error = Infallible;
 
     async fn report(&mut self, violation: Violation<'_>) -> Result<SinkFlow, Self::Error> {
-        let slot = &mut self.first[violation.check() as usize];
-        if slot.is_none() {
-            *slot = Some(format!(
-                "{}: {}",
-                violation.site,
-                summarize(&violation.evidence)
-            ));
+        let check = violation.check() as usize;
+        // bounded: rendered at most once per violation, and only for a
+        // check without a line yet.
+        let mut line = None;
+        for (target, first) in Target::ALL.into_iter().zip(&mut self.first) {
+            let slot = &mut first[check];
+            if violation.targets.contains(target) && slot.is_none() {
+                let line = line.get_or_insert_with(|| {
+                    format!("{}: {}", violation.site, summarize(&violation.evidence))
+                });
+                *slot = Some(line.clone());
+            }
         }
         Ok(SinkFlow::Continue)
     }
 }
 
-/// The scan of one target and the time spent inside it.
-struct TargetScan {
-    scan: MembershipScan,
-    sink: FirstPerCheck,
-    elapsed: Duration,
-}
-
-impl TargetScan {
-    fn new(target: Target, budget: CheckBudget) -> Self {
-        Self {
-            scan: MembershipScan::new(target, budget),
-            sink: FirstPerCheck {
-                first: [const { None }; CheckKind::COUNT],
-            },
-            elapsed: Duration::ZERO,
-        }
-    }
-
-    async fn observe(&mut self, item: &ClosureItem) -> Result<(), ClosureInputError> {
-        let start = Instant::now();
-        let observed = self.scan.observe(item, &mut self.sink).await;
-        self.elapsed += start.elapsed();
-        match observed {
-            // The sink never stops the scan.
-            Ok(SinkFlow::Continue | SinkFlow::Stop) => Ok(()),
-            Err(MembershipError::Input(error)) => Err(error),
-            Err(MembershipError::Source(never) | MembershipError::Sink(never)) => match never {},
-        }
-    }
-
-    async fn finish(mut self) -> TargetReport {
-        let start = Instant::now();
-        let verdict = match self.scan.finish(&mut self.sink).await {
-            Ok(verdict) => verdict,
-            Err(never) => match never {},
-        };
-        TargetReport {
-            verdict,
-            elapsed: self.elapsed + start.elapsed(),
-            first: self.sink.first,
-        }
-    }
-}
-
-/// What the scan of one target concluded.
+/// What the scan concluded for one target.
 #[derive(Debug)]
 pub struct TargetReport {
     pub verdict: Verdict,
-    /// Wall time inside the scan, over all items.
-    pub elapsed: Duration,
-    first: [Option<String>; CheckKind::COUNT],
+    first: FirstLines,
 }
 
 impl TargetReport {
     #[must_use]
     pub fn target(&self) -> Target {
-        self.verdict.report().target()
+        self.verdict.target()
     }
 
-    /// The first violation `check` reported, as one line.
+    /// The first violation `check` reported against this target, as one
+    /// line.
     #[must_use]
     pub fn first_violation(&self, check: CheckKind) -> Option<&str> {
         self.first[check as usize].as_deref()
     }
 }
 
-/// One scan per target, observing the same pass over the closure.
-pub struct TargetScans {
-    // bounded: one scan per target.
-    scans: Vec<TargetScan>,
+/// The reports of every target and the time the one scan took.
+#[derive(Debug)]
+pub struct ScanReport {
+    /// One report per target, in `Target::ALL` order.
+    pub targets: Vec<TargetReport>,
+    /// Wall time inside the scan, over all items and all targets.
+    pub elapsed: Duration,
 }
 
-impl TargetScans {
+/// One scan answering all four targets from a single pass over the closure.
+pub struct AllTargetsScan {
+    scan: MembershipScan<BlankNodeId, TargetSet>,
+    sink: FirstPerCheck,
+    elapsed: Duration,
+}
+
+impl AllTargetsScan {
     #[must_use]
     pub fn new(budget: CheckBudget) -> Self {
         Self {
-            scans: Target::ALL
-                .into_iter()
-                .map(|target| TargetScan::new(target, budget))
-                .collect(),
+            scan: MembershipScan::new(TargetSet::ALL, budget),
+            sink: FirstPerCheck {
+                first: [const { [const { None }; CheckKind::COUNT] }; Target::ALL.len()],
+            },
+            elapsed: Duration::ZERO,
         }
     }
 
-    /// Offer the next item of the closure to every scan; the caller drops it
+    /// Offer the next item of the closure to the scan; the caller drops it
     /// afterwards.
     ///
     /// # Errors
@@ -135,19 +110,32 @@ impl TargetScans {
     /// Returns the protocol error when the closure is not one contiguous
     /// run of items per document, header first.
     pub async fn observe(&mut self, item: &ClosureItem) -> Result<(), ClosureInputError> {
-        for scan in &mut self.scans {
-            scan.observe(item).await?;
+        let start = Instant::now();
+        let observed = self.scan.observe(item, &mut self.sink).await;
+        self.elapsed += start.elapsed();
+        match observed {
+            // The sink never stops a target.
+            Ok(SinkFlow::Continue | SinkFlow::StopFor(_) | SinkFlow::Stop) => Ok(()),
+            Err(MembershipError::Input(error)) => Err(error),
+            Err(MembershipError::Source(never) | MembershipError::Sink(never)) => match never {},
         }
-        Ok(())
     }
 
     /// The verdict of every target.
-    pub async fn finish(self) -> Vec<TargetReport> {
-        // bounded: one report per target.
-        let mut reports = Vec::with_capacity(self.scans.len());
-        for scan in self.scans {
-            reports.push(scan.finish().await);
-        }
-        reports
+    pub async fn finish(mut self) -> ScanReport {
+        let start = Instant::now();
+        let verdicts = match self.scan.finish(&mut self.sink).await {
+            Ok(verdicts) => verdicts,
+            Err(never) => match never {},
+        };
+        let elapsed = self.elapsed + start.elapsed();
+        // One line set per target of `Target::ALL`, which is the order of
+        // the verdicts of a scan over all targets.
+        let targets = verdicts
+            .into_iter()
+            .zip(self.sink.first)
+            .map(|(verdict, first)| TargetReport { verdict, first })
+            .collect();
+        ScanReport { targets, elapsed }
     }
 }

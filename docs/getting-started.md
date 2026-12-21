@@ -89,6 +89,69 @@ Each verdict carries a `MembershipReport` with one `CheckOutcome` per check:
 passed, violated (with a count), undecided (with the reason), not applicable
 to this target, or covered by another check.
 
+### Check all profiles at once
+
+Often the question is not "is it in EL?" but "which of them is it in?". Ask
+for several targets in one go by passing a `TargetSet` instead of a single
+`Target`. The scan still reads your ontology **once** and gives you one
+verdict per target:
+
+```rust
+use futures_core::Stream;
+use owl_profile_validator::{
+    CheckBudget, ClosureItem, DiscardViolations, MembershipScan, TargetSet, Verdict,
+};
+
+async fn which_profiles<E: std::fmt::Display + Send>(
+    closure: impl Stream<Item = Result<ClosureItem, E>> + Send,
+) {
+    let scan = MembershipScan::new(TargetSet::ALL, CheckBudget::new(10_000_000));
+    let verdicts = match scan.scan(closure, &mut DiscardViolations).await {
+        Ok(verdicts) => verdicts,
+        Err(error) => return println!("the scan could not run: {error}"),
+    };
+    for verdict in &verdicts {
+        let target = verdict.target();
+        match verdict {
+            Verdict::Member(_) => println!("{target}: yes"),
+            Verdict::NonMember(report) => {
+                println!("{target}: no, {} check(s) reported", report.violated().count());
+            }
+            Verdict::Undecided(_) => println!("{target}: no answer"),
+        }
+    }
+}
+```
+
+`TargetSet::ALL` is OWL 2 DL plus the three profiles. To pick your own, join
+targets with `|`, for example
+`Target::OwlDl | Target::Profile(Profile::El)`; `TargetSet::PROFILES` is the
+three profiles. A set holds each target once and is never empty.
+
+What you get back is `Verdicts`:
+
+| Call | Gives you |
+| --- | --- |
+| `verdicts.verdict(target)` | The verdict for one target, or `None` if you did not ask about it. |
+| `verdicts.is_member(target)` | `true` only for a `Member` verdict. |
+| `verdicts.members()` | The targets your ontology is in. |
+| `for verdict in &verdicts` | Every verdict; `verdict.target()` says which target it is for. |
+
+Each verdict has its own full report, exactly the one a scan for that target
+alone would give.
+
+**Why not just run four scans?** Because most of the work is the same. Every
+profile includes the OWL 2 DL rules, so four separate scans check those rules
+four times, keep four copies of what they remember about your ontology, and
+read your ontology four times. One scan over a set of targets runs every rule
+once: the OWL 2 DL rules are shared, and only the few extra rules of each
+profile are added. On the FIBO ontologies that is 49 MiB of memory instead of
+118 MiB, and one pass over the files instead of four
+([measurements](https://github.com/legra-ai/owl-profile-validator/tree/main/integration-tests/fibo#results)).
+
+A single `Target` is simply the set with one target in it; the same scan
+runs, and it hands you the one `Verdict` directly.
+
 ### What you hand in: the closure, one document at a time
 
 An ontology usually imports other ontologies. The ontology plus everything it
@@ -186,6 +249,11 @@ async fn is_it_el(
 }
 ```
 
+Pass a `TargetSet` instead of a single target, such as `TargetSet::ALL`, and
+the same call answers
+[all profiles at once](#check-all-profiles-at-once): `scan_resolution` then
+returns `Verdicts`, and every file is still read only once.
+
 `scan_resolution` does what the previous section describes, for you: for each
 document it sends the ontology header, the ontology's own annotations and
 the axioms into the scan, then lets the pool drop the document. Only one
@@ -231,12 +299,23 @@ impl ViolationSink for FirstTen {
   ontology annotation or ontology header) and the check's own evidence. The
   evidence of a per-axiom check points into the axiom, which is dropped as
   soon as your sink returns: copy what you want to keep.
+- `violation.targets` says which targets the violation counts against. When
+  you check several targets at once, a broken OWL 2 DL rule counts against
+  all of them and is reported once; a broken EL rule counts against EL only.
 - A sink that writes to a file or a channel slows the scan down while it is
   busy. Nothing piles up.
-- Return `SinkFlow::Stop` when you have seen enough. The scan stops reading
-  and the verdict is `NonMember`.
-- Two sinks are built in: `DiscardViolations` (you only want the verdict and
-  the per-check counts) and `StopAtFirstViolation`.
+- Return `SinkFlow::Stop` when you have seen enough. The scan stops reading.
+  A target with a reported violation is `NonMember`. A target without one
+  is `Undecided`, because the scan did not see the rest of the ontology for
+  it. Stopping never turns into a "yes".
+- When you check several targets, return
+  `SinkFlow::StopFor(violation.targets)` to stop only the targets this
+  violation settles. The scan goes on for the others, skips the rules that
+  only the stopped targets needed, and ends by itself once no target is
+  left.
+- Two sinks are built in: `DiscardViolations` (you only want the verdicts and
+  the per-check counts) and `StopAtFirstViolation`, which stops each target
+  at its first violation: the fastest way to a plain yes or no per target.
 
 A per-axiom check reports its first violation in each axiom. A check over the
 whole closure reports the first violation it finds and then stops looking.
