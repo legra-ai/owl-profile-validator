@@ -2,13 +2,14 @@
 //! disputed (issue #56). Each test rebuilds the axioms of one test case and
 //! pins the verdict the OWL 2 Profiles grammar gives.
 //!
-//! Three of the four labels contradict the grammar. Those tests are not
+//! All but one of the labels (`New-Feature-IrreflexiveProperty-001`)
+//! contradict the grammar. Those tests are not
 //! bugs to fix: change them only together with a citation of the normative
 //! text that says otherwise.
 //!
 //! `w3c_profile_labels/data_restrictions.rs` pins four more cases, found by
 //! the owl2-conformance harness, whose labels also contradict the grammar.
-//! `w3c_profile_labels/anonymous_individuals.rs` pins four cases that W3C's
+//! `w3c_profile_labels/anonymous_individuals.rs` pins five cases that W3C's
 //! own archive of the approved cases labels EL or QL although they assert
 //! anonymous individuals.
 
@@ -89,6 +90,39 @@ async fn new_feature_irreflexive_property_001_is_not_ql() {
     // The label also says not EL (§2.2.5) and RL (§4.2.5).
     assert!(!el_admits(&irreflexive).await);
     assert!(check_axiom_form(Profile::Rl, &irreflexive).await.is_none());
+}
+
+/// `New-Feature-ReflexiveProperty-001`, labelled EL, QL and RL: the RL
+/// label is wrong.
+///
+/// The premise is `ReflexiveObjectProperty( :knows )`. The
+/// `ObjectPropertyAxiom` production of OWL 2 Profiles §4.2.5, repeated in
+/// the complete RL grammar of §6.3, is `SubObjectPropertyOf |
+/// EquivalentObjectProperties | DisjointObjectProperties |
+/// InverseObjectProperties | ObjectPropertyDomain | ObjectPropertyRange |
+/// FunctionalObjectProperty | InverseFunctionalObjectProperty |
+/// IrreflexiveObjectProperty | SymmetricObjectProperty |
+/// AsymmetricObjectProperty TransitiveObjectProperty`: it does not contain
+/// `ReflexiveObjectProperty`, so the axiom is outside RL. The EL and QL
+/// labels are right: the productions of §2.2.5 (§6.1) and §3.2.5 (§6.2)
+/// both list `ReflexiveObjectProperty`.
+#[tokio::test]
+async fn new_feature_reflexive_property_001_is_not_rl() {
+    let knows = ObjectPropertyExpression::named(iri("http://example.org/knows"));
+    let peter = Individual::Named(iri("http://example.org/Peter"));
+    let reflexive = TestAxiom::reflexive_object_property(knows.clone());
+    let conclusion = TestAxiom::object_property_assertion(knows, peter.clone(), peter);
+
+    let violation = check_axiom_form(Profile::Rl, &reflexive).await.unwrap();
+    assert_eq!(violation.profile, Profile::Rl);
+    assert!(std::ptr::eq(violation.axiom, &reflexive));
+    assert_eq!(
+        violation.condition,
+        AxiomFormCondition::ExcludedKind(AxiomKind::ReflexiveObjectProperty),
+    );
+    assert!(check_axiom_form(Profile::Rl, &conclusion).await.is_none());
+    assert!(el_admits(&reflexive).await);
+    assert!(ql_admits(&reflexive).await);
 }
 
 /// `WebOnt-backwardCompatibleWith-002`, labelled EL and QL: the label is

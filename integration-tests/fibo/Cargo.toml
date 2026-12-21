@@ -15,7 +15,7 @@ publish = false
 iri-rfc3987 = "0.3.22"
 nix = { version = "0.32", default-features = false, features = ["resource"] }
 owl-profile-validator = { path = "../.." }
-owl-rdf-mapping = "0.0.23"
+owl-rdf-mapping = "0.0.26"
 owl-structural-model = "2.3.34"
 quick-xml = "0.42"
 rdf-structural-model = "0.7.33"
