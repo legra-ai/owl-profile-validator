@@ -90,7 +90,7 @@ from four scans to one (see [One scan for four targets](#one-scan-for-four-targe
 | Declared entities | 14,920 | 18,612 |
 | Unresolved imports | 27 | 0 |
 | Axioms | 70,350 | 124,160 |
-| Refused main triples | 36,662 | 2 |
+| Refused main triples | 36,613 | 2 |
 | Time inside the one scan, all four targets | 0.20 s | 0.42 s |
 | Peak memory after the checks, all four targets | 49 MiB | 65 MiB |
 
@@ -101,7 +101,7 @@ Refused main triples by kind:
 | Property declaration required or conflicting | 35,840 | 0 |
 | Class declaration required or conflicting | 435 | 0 |
 | Datatype declaration required or conflicting | 44 | 0 |
-| Triple left over: no OWL 2 DL structure consumes it | 339 | 2 |
+| Triple left over: no OWL 2 DL structure consumes it | 290 | 2 |
 | Ambiguous RDF mapping | 2 | 0 |
 | Conflicting cardinality fields | 2 | 0 |
 
@@ -189,9 +189,13 @@ same as before; these things differ:
 - **`AnonymousIndividualForest` is not run.** The scans run
   `AnonymousIndividualGraph`, which applies the same rule and more; the
   report says "covered by".
-- **Dependencies.** `owl-rdf-mapping` 0.0.23 and `owl-structural-model`
-  2.3.34 replace 0.0.22 and 2.3.29: with the older pair the harness no
-  longer compiled against the validator.
+- **Dependencies.** `owl-rdf-mapping` 0.0.26 replaces 0.0.23. The refused
+  main triples of the repository closure went from 36,662 to 36,613 with
+  it, all of them left-over triples (339 to 290; see
+  [What the refusals are](#what-the-refusals-are)). The releases after
+  0.0.24 changed no count here: they report a reification descriptor of a
+  triple that is not in the graph, and refuse a document with two ontology
+  headers as a whole, and FIBO has neither.
 
 ## What the refusals are
 
@@ -206,7 +210,7 @@ statement instead of guessing.
 
 ### In the repository closure
 
-36,319 of the 36,662 refusals (99.1 %) are of that kind. They name 171
+36,319 of the 36,613 refusals (99.2 %) are of that kind. They name 171
 distinct terms, none of them a FIBO term:
 
 | Vocabulary of the undeclared term | Refusals |
@@ -226,7 +230,7 @@ one ontology, not which imported ontology supplies them.
 
 What the Quickstart run supports, and what it does not:
 
-- 32,779 refusals (89.4 % of all) are statements that occur unchanged in
+- 32,779 refusals (89.5 % of all) are statements that occur unchanged in
   the Quickstart file, where the mapper turns them into axioms. For these
   the missing imports are the demonstrated cause.
 - 2,351 refusals (6.4 %) are statements the Quickstart file does not carry,
@@ -238,11 +242,14 @@ What the Quickstart run supports, and what it does not:
   restriction on a Commons property, and cannot be matched statement by
   statement between two files. All their undeclared terms are declared in
   the Quickstart file.
-- The 339 left-over triples (0.9 %) are pieces of class expressions, such
+- The 290 left-over triples (0.8 %) are pieces of class expressions, such
   as `_:r owl:onProperty cmns-col:isMemberOf`, whose enclosing axiom was
-  refused. 75 of the 91 left-over `owl:onProperty` triples name a Commons
-  property; the others were not traced one by one. Two such triples remain
-  in the Quickstart run.
+  refused. 74 of the 75 left-over `owl:onProperty` triples name a Commons
+  property; the remaining one was not traced. Two left-over triples remain
+  in the Quickstart run. There were 339 with `owl-rdf-mapping` 0.0.23:
+  since 0.0.24 the mapper translates a complete blank restriction that no
+  axiom uses (Mapping §3.2.4, Table 13) instead of leaving its triples
+  over, which accounts for the other 49.
 - 4 refusals are defects in FIBO itself and have nothing to do with
   imports:
   - `fibo-fnd-utl-alx:KeyPerformanceIndicator` has two restrictions that

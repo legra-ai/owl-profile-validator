@@ -1,7 +1,7 @@
-//! Four approved W3C OWL 2 test cases that W3C's archive of the approved
+//! Five approved W3C OWL 2 test cases that W3C's archive of the approved
 //! cases (<https://www.w3.org/2009/11/owl-test/approved/all.rdf>) labels
-//! OWL 2 EL, and one of them also OWL 2 QL, although an assertion in one of
-//! their ontologies is about an anonymous individual. The owl2-conformance
+//! OWL 2 EL or OWL 2 QL, although an assertion in one of their ontologies
+//! is about an anonymous individual. The owl2-conformance
 //! harness found them by running that archive.
 //!
 //! OWL 2 Profiles §2.2.1: "OWL 2 EL does not support anonymous individuals",
@@ -129,5 +129,27 @@ async fn webont_nothing_001_is_not_el_or_ql() {
     // The same assertion about a named individual is in both profiles.
     let named_member = TestAxiom::class_assertion(nothing, named("http://example.org/a"));
     assert!(el_admits(&named_member).await);
+    assert!(ql_admits(&named_member).await);
+}
+
+/// `WebOnt-description-logic-104`, labelled QL and RL: the QL label is
+/// wrong.
+///
+/// The premise ends in `<rdf:Description><rdf:type rdf:resource="…#Unsatisfiable"/>
+/// </rdf:Description>`, that is `ClassAssertion( :Unsatisfiable _:x )`: a
+/// class assertion about an anonymous individual. OWL 2 Profiles §3.2.1:
+/// "OWL 2 QL does not support anonymous individuals"; the complete QL
+/// grammar of §6.2 has `Individual := NamedIndividual` and no
+/// `AnonymousIndividual` production. The RL label is not contradicted by
+/// this assertion: §6.3 keeps `Individual := NamedIndividual |
+/// AnonymousIndividual`.
+#[tokio::test]
+async fn webont_description_logic_104_is_not_ql() {
+    let unsatisfiable =
+        ClassExpression::Named(iri("http://oiled.man.example.net/test#Unsatisfiable"));
+    let premise = TestAxiom::class_assertion(unsatisfiable.clone(), Individual::Anonymous(0));
+    assert_anonymous_operand(&premise, 0, &[Profile::Ql]).await;
+    // The same assertion about a named individual is in QL.
+    let named_member = TestAxiom::class_assertion(unsatisfiable, named("http://example.org/a"));
     assert!(ql_admits(&named_member).await);
 }
