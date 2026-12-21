@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.25"
+version = "0.0.26"
 dependencies = [
  "futures-core",
  "futures-util",
