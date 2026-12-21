@@ -75,6 +75,12 @@ so a check cannot be added without appearing here.
 The profiles are restrictions *on top of* OWL 2 DL, so the OWL 2 DL rules apply
 to every profile.
 
+When you ask about [several targets at once](../getting-started.md#check-all-profiles-at-once),
+a check with a ✓ in the OWL 2 DL column runs once and its result counts for
+every target you asked about. A check without one is a profile's own rule: it
+runs once for each profile you asked about that has a ✓, and its result
+counts for that profile only.
+
 ## What "no result" means
 
 A check that returns nothing found no violation **of its own rule**. Profile

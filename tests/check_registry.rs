@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use owl_profile_validator::{Applicability, CheckKind, CheckSubject, Profile, Target};
+use owl_profile_validator::{Applicability, CheckKind, CheckScope, CheckSubject, Profile, Target};
 
 fn sources(directory: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(directory).unwrap() {
@@ -125,6 +125,28 @@ fn a_covering_check_runs_and_no_target_is_empty() {
                 .into_iter()
                 .any(|check| check.runs_for(target))
         );
+    }
+}
+
+/// A scan over several targets executes an OWL 2 DL check once for all of
+/// them and a profile rule once per profile. That is only sound while an
+/// OWL 2 DL check applies to every target alike and no profile rule is part
+/// of the OWL 2 DL target.
+#[test]
+fn an_owl_dl_check_applies_to_every_target_alike_and_a_profile_rule_never_to_owl_dl() {
+    for check in CheckKind::ALL {
+        let for_dl = check.applicability(Target::OwlDl);
+        match check.scope() {
+            CheckScope::OwlDl => {
+                assert_ne!(for_dl, Applicability::NotApplicable, "{check:?}");
+                for target in Target::ALL {
+                    assert_eq!(check.applicability(target), for_dl, "{check:?}, {target}");
+                }
+            }
+            CheckScope::ProfileGrammar => {
+                assert_eq!(for_dl, Applicability::NotApplicable, "{check:?}");
+            }
+        }
     }
 }
 

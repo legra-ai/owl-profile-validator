@@ -29,7 +29,9 @@ OWL 2 DL) and the ontology together with everything it imports, as an
 asynchronous stream, one ontology document after another. It runs every check
 of that target in a single pass and returns one of three verdicts: **member**,
 **not a member**, or **undecided** when a check could not finish — never a
-quiet "yes". The ontologies being checked may not fit in memory, so nothing is
+quiet "yes". Give it several targets (`TargetSet::ALL` for all four) and the
+same single pass returns one verdict per target, running the rules they share
+once. The ontologies being checked may not fit in memory, so nothing is
 kept: each axiom is checked and dropped, and each violation is handed to a
 sink you supply, which names the check, the document and the axiom. Every
 check is also public on its own: a local check is an `async` function over one

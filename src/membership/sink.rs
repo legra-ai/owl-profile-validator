@@ -4,15 +4,22 @@ use std::convert::Infallible;
 
 use owl_structural_model::BlankNodeId;
 
-use crate::membership::violation::Violation;
+use crate::membership::{target_set::TargetSet, violation::Violation};
 
 /// What a sink wants after a violation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SinkFlow {
     /// Keep scanning and report further violations.
     Continue,
-    /// Stop: the caller has seen enough. The verdict is "not a member",
-    /// because at least one violation has been reported.
+    /// Stop working for these targets and go on for the others. Checks
+    /// that count only against stopped targets are dropped, and further
+    /// violations no longer name those targets. Stopping the last target
+    /// stops the scan.
+    StopFor(TargetSet),
+    /// Stop the whole scan: the caller has seen enough for every target.
+    ///
+    /// A stopped target is never a member. It is "not a member" when a
+    /// violation counting against it was reported, and undecided otherwise.
     Stop,
 }
 
@@ -55,15 +62,19 @@ impl<B: Send + Sync> ViolationSink<B> for DiscardViolations {
     }
 }
 
-/// A sink that stops the scan at the first violation: the caller only wants
-/// to know whether the closure is a member.
+/// A sink that stops each target at its first violation: the caller only
+/// wants to know, per target, whether the closure is a member.
+///
+/// A violation that counts against several targets stops them all; the scan
+/// goes on for the targets without a violation so far and ends as soon as
+/// none is left. With a single target that is the first violation.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct StopAtFirstViolation;
 
 impl<B: Send + Sync> ViolationSink<B> for StopAtFirstViolation {
     type Error = Infallible;
 
-    async fn report(&mut self, _violation: Violation<'_, B>) -> Result<SinkFlow, Self::Error> {
-        Ok(SinkFlow::Stop)
+    async fn report(&mut self, violation: Violation<'_, B>) -> Result<SinkFlow, Self::Error> {
+        Ok(SinkFlow::StopFor(violation.targets))
     }
 }

@@ -21,7 +21,7 @@ use rdf_structural_model::{GraphName, Quad};
 use owl_profile_validator::{ClosureInputError, ClosureItem};
 
 use crate::{
-    closure::ImportsClosure, document::OntologyFile, membership::TargetScans, summary::summarize,
+    closure::ImportsClosure, document::OntologyFile, membership::AllTargetsScan, summary::summarize,
 };
 
 /// One kind of refused main triple and its first occurrence.
@@ -99,12 +99,12 @@ impl DecodeReport {
     ///
     /// # Errors
     ///
-    /// Returns the protocol error of the scans when a document's items do
-    /// not start with its ontology header: the scans cannot judge such a
+    /// Returns the protocol error of the scan when a document's items do
+    /// not start with its ontology header: the scan cannot judge such a
     /// closure, so the run has no verdict to report.
     pub async fn decode(
         closure: &ImportsClosure,
-        scans: &mut TargetScans,
+        scan: &mut AllTargetsScan,
     ) -> Result<Self, ClosureInputError> {
         let start = Instant::now();
         let mut report = Self::default();
@@ -140,17 +140,17 @@ impl DecodeReport {
                     Ok(DocumentItem::Axiom(axiom)) => {
                         report.axioms += 1;
                         let item = ClosureItem::axiom(file.id(), *axiom);
-                        scans.observe(&item).await?;
+                        scan.observe(&item).await?;
                     }
                     Ok(DocumentItem::Ontology(id)) => {
                         report.ontologies += 1;
-                        scans.observe(&ClosureItem::ontology(file.id(), id)).await?;
+                        scan.observe(&ClosureItem::ontology(file.id(), id)).await?;
                     }
                     Ok(DocumentItem::Header(HeaderItem::Import(_))) => report.imports += 1,
                     Ok(DocumentItem::Header(HeaderItem::Annotation(annotation))) => {
                         report.ontology_annotations += 1;
                         let item = ClosureItem::ontology_annotation(file.id(), annotation);
-                        scans.observe(&item).await?;
+                        scan.observe(&item).await?;
                     }
                     Err(error) => report.refuse(&error, || {
                         format!(

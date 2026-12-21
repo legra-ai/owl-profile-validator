@@ -1,4 +1,6 @@
-//! The closure-wide checks of a target, all fed from the same pass.
+//! The closure-wide checks of the selected targets, all fed from the same
+//! pass. Each check exists once, whatever the number of targets it counts
+//! against.
 
 use std::{hash::Hash, marker::PhantomData};
 
@@ -15,7 +17,7 @@ use crate::{
     membership::{
         budget::CheckBudget,
         check_kind::CheckKind,
-        target::Target,
+        target_set::TargetSet,
         verdict::UndecidedReason,
         violation::{Blamed, Evidence},
     },
@@ -77,10 +79,13 @@ pub(super) struct Settlement<B: 'static> {
     pub(super) ending: Ending<B>,
 }
 
-/// One closure-wide check over items of type `I`, absent when the target
-/// does not run it or once it has ended.
+/// One closure-wide check over items of type `I`, absent when no selected
+/// target runs it, once it has ended, or once the sink has stopped every
+/// target it counts against.
 struct Slot<C, I> {
     check: Option<C>,
+    /// The selected targets the check counts against.
+    targets: Option<TargetSet>,
     item: PhantomData<fn(&I)>,
 }
 
@@ -91,21 +96,33 @@ where
     C::Error: GaveUp + Send,
     I: Sync,
 {
-    fn new(kind: CheckKind, target: Target, check: impl FnOnce() -> C) -> Self {
+    fn new(kind: CheckKind, selected: TargetSet, check: impl FnOnce() -> C) -> Self {
+        let targets = kind.counts_against(selected);
         Self {
-            check: kind.runs_for(target).then(check),
+            check: targets.map(|_| check()),
+            targets,
             item: PhantomData,
         }
+    }
+
+    /// The check, while one of its targets is among `active`. A check no
+    /// active target needs is dropped with its state.
+    fn wanted(&mut self, active: TargetSet) -> Option<&mut C> {
+        if self.targets?.intersection(active).is_none() {
+            self.check = None;
+        }
+        self.check.as_mut()
     }
 
     /// Offer the next item; `Some` once the check has ended early, by
     /// deciding its verdict or by giving up.
     async fn observe(
         &mut self,
+        active: TargetSet,
         position: AxiomPosition,
         item: &I,
     ) -> Option<Result<Option<C::Violation>, C::Error>> {
-        let check = self.check.as_mut()?;
+        let check = self.wanted(active)?;
         if let Err(error) = check.observe(position, item).await {
             self.check = None;
             return Some(Err(error));
@@ -117,7 +134,8 @@ where
     }
 
     /// The verdict after the last item; `None` when the check is absent.
-    async fn finish(self) -> Option<Result<Option<C::Violation>, C::Error>> {
+    async fn finish(mut self, active: TargetSet) -> Option<Result<Option<C::Violation>, C::Error>> {
+        self.wanted(active)?;
         Some(self.check?.finish().await)
     }
 }
@@ -153,7 +171,7 @@ impl<B: 'static> Settlements<B> {
 type Plain<C, B> = Slot<C, Axiom<OwlLiteral, B>>;
 type Scoped<C, B> = Slot<C, ScopedAxiom<OwlLiteral, B>>;
 
-/// Every closure-wide check the target runs.
+/// Every closure-wide check the selected targets run.
 pub(super) struct ClosureChecks<B> {
     el_chain_ranges: Plain<ElChainRanges<OwlLiteral, B>, B>,
     reserved_declarations: Plain<ReservedDeclarations, B>,
@@ -171,55 +189,57 @@ pub(super) struct ClosureChecks<B> {
 }
 
 impl<B: Clone + Eq + Hash + Send + Sync + 'static> ClosureChecks<B> {
-    pub(super) fn new(target: Target, budget: CheckBudget) -> Self {
+    pub(super) fn new(selected: TargetSet, budget: CheckBudget) -> Self {
         use CheckKind as K;
         let units = budget.units();
         Self {
-            el_chain_ranges: Slot::new(K::ElChainRanges, target, || ElChainRanges::new(units)),
-            reserved_declarations: Slot::new(K::ReservedDeclarations, target, || {
+            el_chain_ranges: Slot::new(K::ElChainRanges, selected, || ElChainRanges::new(units)),
+            reserved_declarations: Slot::new(K::ReservedDeclarations, selected, || {
                 ReservedDeclarations::new(units)
             }),
-            declaration_disjointness: Slot::new(K::DeclarationDisjointness, target, || {
+            declaration_disjointness: Slot::new(K::DeclarationDisjointness, selected, || {
                 DeclarationDisjointness::new(units)
             }),
-            entity_declarations: Slot::new(K::EntityDeclarationCoverage, target, || {
+            entity_declarations: Slot::new(K::EntityDeclarationCoverage, selected, || {
                 EntityDeclarationCoverage::new(units)
             }),
             annotation_declarations: Slot::new(
                 K::AnnotationPropertyDeclarationCoverage,
-                target,
+                selected,
                 || AnnotationPropertyDeclarationCoverage::new(units),
             ),
-            datatype_admission: Slot::new(K::DatatypeAdmission, target, || {
+            datatype_admission: Slot::new(K::DatatypeAdmission, selected, || {
                 DatatypeAdmission::new(units)
             }),
-            datatype_definitions: Slot::new(K::DatatypeDefinitions, target, || {
+            datatype_definitions: Slot::new(K::DatatypeDefinitions, selected, || {
                 DatatypeDefinitions::new(units)
             }),
-            datatype_order: Slot::new(K::DatatypeDefinitionOrder, target, || {
+            datatype_order: Slot::new(K::DatatypeDefinitionOrder, selected, || {
                 DatatypeDefinitionOrder::new(units)
             }),
-            defined_datatype_uses: Slot::new(K::DefinedDatatypeUses, target, || {
+            defined_datatype_uses: Slot::new(K::DefinedDatatypeUses, selected, || {
                 DefinedDatatypeUses::new(units)
             }),
-            simple_properties: Slot::new(K::SimpleObjectProperties, target, || {
+            simple_properties: Slot::new(K::SimpleObjectProperties, selected, || {
                 SimpleObjectProperties::new(units)
             }),
-            regularity: Slot::new(K::PropertyHierarchyRegularity, target, || {
+            regularity: Slot::new(K::PropertyHierarchyRegularity, selected, || {
                 PropertyHierarchyRegularity::new(units)
             }),
-            anonymous_operands: Slot::new(K::AnonymousOperands, target, || {
+            anonymous_operands: Slot::new(K::AnonymousOperands, selected, || {
                 AnonymousOperands::new(units)
             }),
-            anonymous_graph: Slot::new(K::AnonymousIndividualGraph, target, || {
+            anonymous_graph: Slot::new(K::AnonymousIndividualGraph, selected, || {
                 AnonymousIndividualGraph::new(units)
             }),
         }
     }
 
-    /// Offer one axiom to every running check; the checks that ended on it.
+    /// Offer one axiom to every running check that an `active` target needs;
+    /// the checks that ended on it.
     pub(super) async fn observe(
         &mut self,
+        active: TargetSet,
         position: AxiomPosition,
         scoped: &ScopedAxiom<OwlLiteral, B>,
     ) -> Vec<Settlement<B>> {
@@ -227,51 +247,78 @@ impl<B: Clone + Eq + Hash + Send + Sync + 'static> ClosureChecks<B> {
         use Evidence as E;
         let axiom = scoped.axiom();
         let mut out = Settlements { ended: Vec::new() };
-        let ended = self.el_chain_ranges.observe(position, axiom).await;
+        let ended = self.el_chain_ranges.observe(active, position, axiom).await;
         out.note(K::ElChainRanges, ended, E::ElChainRanges);
-        let ended = self.reserved_declarations.observe(position, axiom).await;
+        let ended = self
+            .reserved_declarations
+            .observe(active, position, axiom)
+            .await;
         out.note(K::ReservedDeclarations, ended, E::ReservedDeclarations);
-        let ended = self.declaration_disjointness.observe(position, axiom).await;
+        let ended = self
+            .declaration_disjointness
+            .observe(active, position, axiom)
+            .await;
         out.note(
             K::DeclarationDisjointness,
             ended,
             E::DeclarationDisjointness,
         );
-        let ended = self.entity_declarations.observe(position, axiom).await;
+        let ended = self
+            .entity_declarations
+            .observe(active, position, axiom)
+            .await;
         out.note(
             K::EntityDeclarationCoverage,
             ended,
             E::EntityDeclarationCoverage,
         );
-        let ended = self.annotation_declarations.observe(position, axiom).await;
+        let ended = self
+            .annotation_declarations
+            .observe(active, position, axiom)
+            .await;
         out.note(
             K::AnnotationPropertyDeclarationCoverage,
             ended,
             E::AnnotationPropertyDeclarationCoverage,
         );
-        let ended = self.datatype_admission.observe(position, axiom).await;
+        let ended = self
+            .datatype_admission
+            .observe(active, position, axiom)
+            .await;
         out.note(K::DatatypeAdmission, ended, E::DatatypeAdmission);
-        let ended = self.datatype_definitions.observe(position, axiom).await;
+        let ended = self
+            .datatype_definitions
+            .observe(active, position, axiom)
+            .await;
         out.note(K::DatatypeDefinitions, ended, E::DatatypeDefinitions);
-        let ended = self.datatype_order.observe(position, axiom).await;
+        let ended = self.datatype_order.observe(active, position, axiom).await;
         out.note(
             K::DatatypeDefinitionOrder,
             ended,
             E::DatatypeDefinitionOrder,
         );
-        let ended = self.defined_datatype_uses.observe(position, axiom).await;
+        let ended = self
+            .defined_datatype_uses
+            .observe(active, position, axiom)
+            .await;
         out.note(K::DefinedDatatypeUses, ended, E::DefinedDatatypeUses);
-        let ended = self.simple_properties.observe(position, axiom).await;
+        let ended = self
+            .simple_properties
+            .observe(active, position, axiom)
+            .await;
         out.note(K::SimpleObjectProperties, ended, E::SimpleObjectProperties);
-        let ended = self.regularity.observe(position, axiom).await;
+        let ended = self.regularity.observe(active, position, axiom).await;
         out.note(
             K::PropertyHierarchyRegularity,
             ended,
             E::PropertyHierarchyRegularity,
         );
-        let ended = self.anonymous_operands.observe(position, scoped).await;
+        let ended = self
+            .anonymous_operands
+            .observe(active, position, scoped)
+            .await;
         out.note(K::AnonymousOperands, ended, E::AnonymousOperands);
-        let ended = self.anonymous_graph.observe(position, scoped).await;
+        let ended = self.anonymous_graph.observe(active, position, scoped).await;
         out.note(
             K::AnonymousIndividualGraph,
             ended,
@@ -280,56 +327,57 @@ impl<B: Clone + Eq + Hash + Send + Sync + 'static> ClosureChecks<B> {
         out.ended
     }
 
-    /// The verdict of every check still running after the last axiom.
-    pub(super) async fn finish(self) -> Vec<Settlement<B>> {
+    /// The verdict of every check still running for an `active` target
+    /// after the last axiom.
+    pub(super) async fn finish(self, active: TargetSet) -> Vec<Settlement<B>> {
         use CheckKind as K;
         use Evidence as E;
         let mut out = Settlements { ended: Vec::new() };
-        let ended = self.el_chain_ranges.finish().await;
+        let ended = self.el_chain_ranges.finish(active).await;
         out.note(K::ElChainRanges, ended, E::ElChainRanges);
-        let ended = self.reserved_declarations.finish().await;
+        let ended = self.reserved_declarations.finish(active).await;
         out.note(K::ReservedDeclarations, ended, E::ReservedDeclarations);
-        let ended = self.declaration_disjointness.finish().await;
+        let ended = self.declaration_disjointness.finish(active).await;
         out.note(
             K::DeclarationDisjointness,
             ended,
             E::DeclarationDisjointness,
         );
-        let ended = self.entity_declarations.finish().await;
+        let ended = self.entity_declarations.finish(active).await;
         out.note(
             K::EntityDeclarationCoverage,
             ended,
             E::EntityDeclarationCoverage,
         );
-        let ended = self.annotation_declarations.finish().await;
+        let ended = self.annotation_declarations.finish(active).await;
         out.note(
             K::AnnotationPropertyDeclarationCoverage,
             ended,
             E::AnnotationPropertyDeclarationCoverage,
         );
-        let ended = self.datatype_admission.finish().await;
+        let ended = self.datatype_admission.finish(active).await;
         out.note(K::DatatypeAdmission, ended, E::DatatypeAdmission);
-        let ended = self.datatype_definitions.finish().await;
+        let ended = self.datatype_definitions.finish(active).await;
         out.note(K::DatatypeDefinitions, ended, E::DatatypeDefinitions);
-        let ended = self.datatype_order.finish().await;
+        let ended = self.datatype_order.finish(active).await;
         out.note(
             K::DatatypeDefinitionOrder,
             ended,
             E::DatatypeDefinitionOrder,
         );
-        let ended = self.defined_datatype_uses.finish().await;
+        let ended = self.defined_datatype_uses.finish(active).await;
         out.note(K::DefinedDatatypeUses, ended, E::DefinedDatatypeUses);
-        let ended = self.simple_properties.finish().await;
+        let ended = self.simple_properties.finish(active).await;
         out.note(K::SimpleObjectProperties, ended, E::SimpleObjectProperties);
-        let ended = self.regularity.finish().await;
+        let ended = self.regularity.finish(active).await;
         out.note(
             K::PropertyHierarchyRegularity,
             ended,
             E::PropertyHierarchyRegularity,
         );
-        let ended = self.anonymous_operands.finish().await;
+        let ended = self.anonymous_operands.finish(active).await;
         out.note(K::AnonymousOperands, ended, E::AnonymousOperands);
-        let ended = self.anonymous_graph.finish().await;
+        let ended = self.anonymous_graph.finish(active).await;
         out.note(
             K::AnonymousIndividualGraph,
             ended,

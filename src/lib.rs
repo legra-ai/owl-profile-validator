@@ -256,5 +256,5 @@ pub use membership::{
     Applicability, CheckBudget, CheckKind, CheckOutcome, CheckScope, CheckSubject,
     ClosureInputError, ClosureItem, DiscardViolations, Evidence, MembershipError, MembershipReport,
     MembershipScan, OntologyAnnotationPosition, SinkFlow, Site, StopAtFirstViolation, Target,
-    UndecidedReason, Verdict, ViolationCount, ViolationSink,
+    TargetSelection, TargetSet, UndecidedReason, Verdict, Verdicts, ViolationCount, ViolationSink,
 };

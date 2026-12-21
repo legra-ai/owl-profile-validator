@@ -3,7 +3,9 @@
 Runs `owl-profile-validator` over the
 [Financial Industry Business Ontology](https://github.com/edmcouncil/fibo)
 through the validator's entry point, `MembershipScan`, and prints the
-verdict for OWL 2 DL, EL, QL and RL with time and peak memory. This is a
+verdict for OWL 2 DL, EL, QL and RL with time and peak memory. All four
+verdicts come from one scan over `TargetSet::ALL`: one pass over the input,
+each check executed once. This is a
 measurement and regression harness, not a conformance test: it asserts only
 that the input decodes and that every check reaches a verdict with a
 generous work budget. Which profiles FIBO fits is reported, not asserted.
@@ -67,17 +69,19 @@ below were measured on 2026-12-18 with a file of 8,484,452 bytes and digest
    axioms one at a time. Declarations made in other documents come from the
    declaration index through the mapper's async `DeclarationLookup`. Each
    ontology header, ontology annotation and axiom is handed, as a
-   `ClosureItem`, to four `MembershipScan`s — one per target: OWL 2 DL, EL,
-   QL and RL — and then dropped. The harness lists no checks: each scan
-   runs every check the library assigns to its target. Violations go to a
-   sink that keeps the first one of each check as a line of text; the scan
-   counts them. Everything is awaited on a multi-threaded Tokio runtime.
+   `ClosureItem`, to one `MembershipScan` created for `TargetSet::ALL` —
+   OWL 2 DL, EL, QL and RL — and then dropped. The harness lists no checks:
+   the scan runs every check the library assigns to those targets, each
+   once. Violations go to a sink that keeps, per target, the first one of
+   each check as a line of text; the scan counts them. Everything is awaited on a multi-threaded Tokio runtime.
    The closure is never buffered.
 
 ## Results
 
-Measured on 2026-12-18 on macOS with an Apple M3 Max, release build, each
-test in its own process, through `MembershipScan`.
+Measured on macOS with an Apple M3 Max, release build, each test in its own
+process, through `MembershipScan`. The input figures are from 2026-12-18;
+the time and memory rows were measured again on 2026-12-21 for the change
+from four scans to one (see [One scan for four targets](#one-scan-for-four-targets)).
 
 | | Repository closure | Quickstart file |
 | --- | ---: | ---: |
@@ -87,10 +91,8 @@ test in its own process, through `MembershipScan`.
 | Unresolved imports | 27 | 0 |
 | Axioms | 70,350 | 124,160 |
 | Refused main triples | 36,662 | 2 |
-| Total time, input already downloaded | 0.9 s | 1.0 s |
-| Time inside the four scans together | 0.35 s | 0.59 s |
-| Peak memory after the checks, four scans | 118 MiB | 138 MiB |
-| Peak memory after the checks, one scan (EL) | 47 MiB | 66 MiB |
+| Time inside the one scan, all four targets | 0.20 s | 0.42 s |
+| Peak memory after the checks, all four targets | 49 MiB | 65 MiB |
 
 Refused main triples by kind:
 
@@ -135,11 +137,44 @@ axiom, a check over the whole closure stops at its first.
 The one missing declaration in the repository closure is a class of OMG
 Commons, whose ontologies that run cannot fetch (see Known gaps).
 
+### One scan for four targets
+
+Until 0.0.20 the harness created four `MembershipScan`s, one per target, and
+offered every item to each of them. It now creates one scan for
+`TargetSet::ALL`. The verdicts, the per-check violation counts and the first
+violation of every check are identical; the cost is not. Both columns were
+measured on 2026-12-21 in the same session, best of three runs, on a machine
+that was busy with other builds (which is why the "before" times are higher
+than the 0.35 s and 0.59 s measured on an idle machine on 2026-12-18):
+
+| | Four scans (before) | One scan, four targets (after) |
+| --- | ---: | ---: |
+| Repository closure: peak memory after the checks | 118 MiB | 49 MiB |
+| Repository closure: time inside the scan(s) | 0.99 s | 0.20 s |
+| Repository closure: decode and check pass | 2.59 s | 1.51 s |
+| Quickstart file: peak memory after the checks | 138 MiB | 65 MiB |
+| Quickstart file: time inside the scan(s) | 1.75 s | 0.42 s |
+| Quickstart file: decode and check pass | 3.01 s | 1.19 s |
+
+One scan for a single target (EL) peaked at 47 and 66 MiB before, so asking
+about all four targets now costs about what asking about one did.
+
+- **Why.** Every target includes the OWL 2 DL restrictions. Four scans ran
+  those checks four times and kept four copies of their state (the declared
+  names, the property hierarchy, the anonymous-individual graph). One scan
+  runs them once and shares the state; only the profile rules are added per
+  profile.
+- **Passes over the input.** The harness already decoded each document once
+  and offered each item to four scans, so its number of file reads did not
+  change. A caller that ran four separate scans over a stream, or four
+  `scan_resolution` calls over a registry, read the closure four times and
+  now reads it once.
+
 ### What changed when the harness moved to the entry point
 
-Until 0.0.16 the harness listed the checks itself and ran each once. It now
-runs four `MembershipScan`s. The counts above are the same as before; these
-things differ:
+Until 0.0.16 the harness listed the checks itself and ran each once. It then
+ran four `MembershipScan`s (now one, see above). The counts above are the
+same as before; these things differ:
 
 - **Verdicts.** The report states member, not a member or undecided per
   target, as the library decides it, instead of "first violation by".
@@ -147,9 +182,9 @@ things differ:
   (`check_reserved_ontology_iri`) and the 315 ontology annotations (three
   checks), which the hand-written list left out. All are clean.
 - **Memory.** Each scan keeps its own state for the OWL 2 DL closure
-  checks, so four scans at once peak at 118 and 138 MiB where the old
-  single set of checks peaked at 47 and 65 MiB. One scan — one question —
-  costs what the old harness did (47 and 66 MiB measured for EL).
+  checks, so four scans at once peaked at 118 and 138 MiB where the old
+  single set of checks peaked at 47 and 65 MiB. One scan over all four
+  targets is back at that level (49 and 65 MiB).
 - **Time is per scan, not per check.** The scan does not time its checks.
 - **`AnonymousIndividualForest` is not run.** The scans run
   `AnonymousIndividualGraph`, which applies the same rule and more; the
