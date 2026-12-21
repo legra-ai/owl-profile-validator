@@ -40,8 +40,10 @@ impl std::error::Error for AnnotationDeclarationWorkLimit {}
 /// Declarations may follow their uses, so the verdict is the earliest
 /// uncovered use once the closure ends. State holds one entry per declared
 /// or used IRI, never an axiom. Table 5 built-ins require no input
-/// declaration. Ontology-level annotations and other entity roles require
-/// separate checks.
+/// declaration. An ontology annotation is not an axiom, so its annotation
+/// property needs no declaration; see
+/// [`check_ontology_annotation_reserved_properties`](crate::check_ontology_annotation_reserved_properties)
+/// for the rule it does have. Other entity roles require separate checks.
 pub struct AnnotationPropertyDeclarationCoverage {
     index: DeclarationIndex,
 }
@@ -131,8 +133,10 @@ pub type OwlLiteralDatatype = for<'a> fn(&'a OwlLiteral) -> &'a str;
 /// positions are covered by the axiom visit because there are at most two.
 /// Declarations may follow their uses, so the verdict is the earliest
 /// uncovered use once the closure ends. State holds one entry per declared
-/// or used IRI, never an axiom. Ontology-level annotations, literal validity,
-/// and the global rules for datatype definitions require separate checks.
+/// or used IRI, never an axiom. Ontology annotations are not axioms and
+/// need no declarations (§5.8.1 speaks of what "occurs in some axiom").
+/// Literal validity and the global rules for datatype definitions require
+/// separate checks.
 pub struct EntityDeclarationCoverage<F = OwlLiteralDatatype> {
     index: DeclarationIndex,
     literal_datatype: F,

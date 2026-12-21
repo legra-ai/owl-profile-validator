@@ -50,6 +50,10 @@ pub enum CheckKind {
     AxiomLiteralLexicalForms,
     /// [`check_ontology_annotation_literal_lexical_forms`](crate::check_ontology_annotation_literal_lexical_forms).
     OntologyAnnotationLiteralLexicalForms,
+    /// [`check_ontology_annotation_datatype_admission`](crate::check_ontology_annotation_datatype_admission).
+    OntologyAnnotationDatatypeAdmission,
+    /// [`check_ontology_annotation_reserved_properties`](crate::check_ontology_annotation_reserved_properties).
+    OntologyAnnotationReservedProperties,
     /// [`check_top_data_property_usage`](crate::check_top_data_property_usage).
     TopDataPropertyUsage,
     /// [`check_reserved_ontology_iri`](crate::check_reserved_ontology_iri).
@@ -123,7 +127,7 @@ pub enum Applicability {
 
 impl CheckKind {
     /// How many checks the crate has.
-    pub const COUNT: usize = 33;
+    pub const COUNT: usize = 35;
 
     /// Every check, grouped as in the documentation: the profile rules
     /// first, then the OWL 2 DL rules.
@@ -145,6 +149,8 @@ impl CheckKind {
         Self::OntologyAnnotationAnonymousIndividuals,
         Self::AxiomLiteralLexicalForms,
         Self::OntologyAnnotationLiteralLexicalForms,
+        Self::OntologyAnnotationDatatypeAdmission,
+        Self::OntologyAnnotationReservedProperties,
         Self::TopDataPropertyUsage,
         Self::ReservedOntologyIri,
         Self::ReservedEntity,
@@ -190,6 +196,12 @@ impl CheckKind {
             Self::OntologyAnnotationLiteralLexicalForms => {
                 "check_ontology_annotation_literal_lexical_forms"
             }
+            Self::OntologyAnnotationDatatypeAdmission => {
+                "check_ontology_annotation_datatype_admission"
+            }
+            Self::OntologyAnnotationReservedProperties => {
+                "check_ontology_annotation_reserved_properties"
+            }
             Self::TopDataPropertyUsage => "check_top_data_property_usage",
             Self::ReservedOntologyIri => "check_reserved_ontology_iri",
             Self::ReservedEntity => "check_reserved_entity",
@@ -230,6 +242,8 @@ impl CheckKind {
             | Self::OntologyAnnotationAnonymousIndividuals => CheckScope::ProfileGrammar,
             Self::AxiomLiteralLexicalForms
             | Self::OntologyAnnotationLiteralLexicalForms
+            | Self::OntologyAnnotationDatatypeAdmission
+            | Self::OntologyAnnotationReservedProperties
             | Self::TopDataPropertyUsage
             | Self::ReservedOntologyIri
             | Self::ReservedEntity
@@ -256,7 +270,9 @@ impl CheckKind {
             Self::ReservedOntologyIri => CheckSubject::OntologyHeader,
             Self::OntologyAnnotationLiteralDatatypes
             | Self::OntologyAnnotationAnonymousIndividuals
-            | Self::OntologyAnnotationLiteralLexicalForms => CheckSubject::OntologyAnnotation,
+            | Self::OntologyAnnotationLiteralLexicalForms
+            | Self::OntologyAnnotationDatatypeAdmission
+            | Self::OntologyAnnotationReservedProperties => CheckSubject::OntologyAnnotation,
             Self::AxiomForm
             | Self::ElClassExpressions
             | Self::ElAxiomObjectProperties
@@ -330,6 +346,8 @@ impl CheckKind {
             // OWL 2 DL restrictions: part of every target.
             Self::AxiomLiteralLexicalForms
             | Self::OntologyAnnotationLiteralLexicalForms
+            | Self::OntologyAnnotationDatatypeAdmission
+            | Self::OntologyAnnotationReservedProperties
             | Self::TopDataPropertyUsage
             | Self::ReservedOntologyIri
             | Self::ReservedDeclarations

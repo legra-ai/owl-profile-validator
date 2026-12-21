@@ -1,4 +1,4 @@
-use owl_structural_model::{Axiom, Entity, OntologyId};
+use owl_structural_model::{Axiom, Entity, EntityKind, OntologyId};
 
 use crate::declaration_disjointness::{AxiomBudget, DeclarationLimit, builtin_kind};
 use crate::scan::{AxiomPosition, ClosureCheck};
@@ -19,6 +19,12 @@ fn is_reserved(iri: &str) -> bool {
     ]
     .iter()
     .any(|namespace| iri.starts_with(namespace))
+}
+
+/// True when `iri` is reserved and OWL 2 does not itself use it for an
+/// entity of `kind` (Structural Specification §§5.1–5.6).
+pub(crate) fn misuses_reserved_iri(iri: &str, kind: EntityKind) -> bool {
+    is_reserved(iri) && builtin_kind(iri) != Some(kind)
 }
 
 /// Check the ontology and then version IRI under OWL 2 Structural
@@ -43,9 +49,7 @@ pub async fn check_reserved_ontology_iri(id: &OntologyId) -> Option<OntologyIriP
 /// rule for its role under OWL 2 Structural Specification §§5.1–5.6.
 /// Pass actual entity operands, whose roles are known from structural syntax.
 pub async fn check_reserved_entity(entity: &Entity) -> Option<&Entity> {
-    (is_reserved(entity.iri().as_str())
-        && builtin_kind(entity.iri().as_str()) != Some(entity.kind()))
-    .then_some(entity)
+    misuses_reserved_iri(entity.iri().as_str(), entity.kind()).then_some(entity)
 }
 
 /// A declaration of an entity whose reserved IRI is used in the wrong role.

@@ -11,8 +11,9 @@ use crate::{
     ElClassViolation, ExcludedDatatypeDeclaration, IllTypedAnnotationLiteral, IllTypedLiteral,
     IrregularPropertyChain, LiteralDatatypeViolation, MissingAnnotationPropertyDeclaration,
     MissingEntityDeclaration, NonSimplePropertyViolation, OntologyAnnotationAnonymousViolation,
-    OntologyIriPosition, QlClassViolation, ReservedDeclaration, RlClassViolation,
-    RlPredefinedPropertyViolation, TopDataPropertyViolation, UndefinedDatatype,
+    OntologyIriPosition, QlClassViolation, ReservedDeclaration, ReservedOntologyAnnotationProperty,
+    RlClassViolation, RlPredefinedPropertyViolation, TopDataPropertyViolation,
+    UndefinedAnnotationDatatype, UndefinedDatatype,
     membership::{check_kind::CheckKind, item::Site, target_set::TargetSet},
 };
 
@@ -82,6 +83,10 @@ pub enum Evidence<'a, B = BlankNodeId> {
     AxiomLiteralLexicalForms(IllTypedLiteral<'a, B>),
     /// From [`check_ontology_annotation_literal_lexical_forms`](crate::check_ontology_annotation_literal_lexical_forms).
     OntologyAnnotationLiteralLexicalForms(IllTypedAnnotationLiteral<'a, B>),
+    /// From [`check_ontology_annotation_datatype_admission`](crate::check_ontology_annotation_datatype_admission).
+    OntologyAnnotationDatatypeAdmission(UndefinedAnnotationDatatype<'a, B>),
+    /// From [`check_ontology_annotation_reserved_properties`](crate::check_ontology_annotation_reserved_properties).
+    OntologyAnnotationReservedProperties(ReservedOntologyAnnotationProperty<'a, OwlLiteral, B>),
     /// From [`check_top_data_property_usage`](crate::check_top_data_property_usage).
     TopDataPropertyUsage(TopDataPropertyViolation<'a, OwlLiteral, B>),
     /// From [`check_reserved_ontology_iri`](crate::check_reserved_ontology_iri).
@@ -138,6 +143,12 @@ impl<B> Evidence<'_, B> {
             Self::AxiomLiteralLexicalForms(_) => CheckKind::AxiomLiteralLexicalForms,
             Self::OntologyAnnotationLiteralLexicalForms(_) => {
                 CheckKind::OntologyAnnotationLiteralLexicalForms
+            }
+            Self::OntologyAnnotationDatatypeAdmission(_) => {
+                CheckKind::OntologyAnnotationDatatypeAdmission
+            }
+            Self::OntologyAnnotationReservedProperties(_) => {
+                CheckKind::OntologyAnnotationReservedProperties
             }
             Self::TopDataPropertyUsage(_) => CheckKind::TopDataPropertyUsage,
             Self::ReservedOntologyIri(_) => CheckKind::ReservedOntologyIri,

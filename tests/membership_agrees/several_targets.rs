@@ -118,7 +118,7 @@ async fn one_scan_over_several_targets_equals_one_scan_per_target() {
 async fn a_shared_check_reports_once_and_names_every_target() {
     // The cyclic anonymous individuals break an OWL 2 DL restriction, which
     // every target includes: one violation, counted against all four.
-    let [_, cyclic, _] = fixtures::several_documents();
+    let [_, _, cyclic, _] = fixtures::several_documents();
     let (verdicts, sink) = together(TargetSet::ALL, &cyclic).await;
     let graph: Vec<_> = sink
         .seen

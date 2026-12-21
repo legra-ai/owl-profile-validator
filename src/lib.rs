@@ -250,6 +250,12 @@ pub use property_regularity::{
     IrregularPropertyChain, PropertyHierarchyRegularity, RegularityCondition,
 };
 
+mod ontology_annotation_vocabulary;
+pub use ontology_annotation_vocabulary::{
+    ReservedOntologyAnnotationProperty, UndefinedAnnotationDatatype,
+    check_ontology_annotation_datatype_admission, check_ontology_annotation_reserved_properties,
+};
+
 mod membership;
 pub use membership::Violation;
 pub use membership::{

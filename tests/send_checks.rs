@@ -7,10 +7,11 @@ use owl_profile_validator::{
     check_axiom_data_ranges, check_axiom_form, check_axiom_literal_datatypes,
     check_axiom_literal_lexical_forms, check_data_range, check_datatype_declaration,
     check_el_axiom_object_properties, check_el_class_expressions,
-    check_ontology_annotation_anonymous_individuals, check_ontology_annotation_literal_datatypes,
-    check_ontology_annotation_literal_lexical_forms, check_ql_class_positions,
-    check_reserved_entity, check_reserved_ontology_iri, check_rl_class_positions,
-    check_rl_predefined_properties, check_top_data_property_usage,
+    check_ontology_annotation_anonymous_individuals, check_ontology_annotation_datatype_admission,
+    check_ontology_annotation_literal_datatypes, check_ontology_annotation_literal_lexical_forms,
+    check_ontology_annotation_reserved_properties, check_ql_class_positions, check_reserved_entity,
+    check_reserved_ontology_iri, check_rl_class_positions, check_rl_predefined_properties,
+    check_top_data_property_usage,
 };
 use owl_structural_model::{
     Annotation, AnnotationValue, Axiom, AxiomAnnotations, ClassExpression, DataRange, Entity,
@@ -81,6 +82,8 @@ fn every_public_check_future_is_send() {
     assert_send(check_ontology_annotation_literal_lexical_forms(
         &annotations,
     ));
+    assert_send(check_ontology_annotation_datatype_admission(&annotations));
+    assert_send(check_ontology_annotation_reserved_properties(&annotations));
     assert_send(check_rl_class_positions(&subclass));
     assert_send(check_el_class_expressions(&subclass));
     assert_send(check_el_axiom_object_properties(&subclass));
