@@ -86,8 +86,15 @@ stable way. Tools such as the EDM Council
 Turtle in a fixed, sorted layout, so a change to an ontology shows up as a
 small, readable git diff. Run one before each commit.
 
-Legra's own serializers aim to always emit a deterministic, sorted order for
-exactly this reason.
+Legra's own writers do not sort yet. Each one is deterministic in a narrower
+sense: the same statements in the same order always give the same bytes. But
+they keep the order they are given, and they write blank-node labels as
+supplied, so the output is only as stable as the input. Until that changes,
+run a tool such as rdf-toolkit before each commit.
+
+A sorted, diff-friendly canonical form for all our writers is proposed in the
+[deterministic serialization design](https://github.com/legra-ai/rdf-turtle-codec/pull/48),
+which is under review.
 
 ## When to use it
 
