@@ -30,6 +30,6 @@ rdf-structural-model = "0.7.32"
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false }
 # The reference registry and pool, for tests of `scan_resolution` only.
-owl-ontology-pool = "0.0.7"
+owl-ontology-pool = "0.0.9"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }

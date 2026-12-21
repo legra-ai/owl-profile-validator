@@ -8,7 +8,7 @@
 //! closure's vocabulary. A persistent ontology registry would answer the same
 //! lookup from storage.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, convert::Infallible};
 
 use iri_rfc3987::Iri;
 use owl_rdf_mapping::{DeclarationLookup, DeclaredKinds};
@@ -67,8 +67,10 @@ impl ClosureDeclarations {
     }
 }
 
-impl<E> DeclarationLookup<E> for ClosureDeclarations {
-    async fn declared_kinds(&self, entity: &Iri<String>) -> Result<DeclaredKinds, E> {
+impl DeclarationLookup for ClosureDeclarations {
+    type Error = Infallible;
+
+    async fn declared_kinds(&self, entity: &Iri<String>) -> Result<DeclaredKinds, Infallible> {
         Ok(self.kinds.get(entity).copied().unwrap_or_default())
     }
 }

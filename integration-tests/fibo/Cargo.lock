@@ -423,7 +423,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.24"
+version = "0.0.25"
 dependencies = [
  "futures-core",
  "iri-rfc3987",
@@ -451,9 +451,9 @@ dependencies = [
 
 [[package]]
 name = "owl-rdf-mapping"
-version = "0.0.26"
+version = "0.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a706734c7cbe92d171fdbb7f90fa48c51c773d84b3b828129ff3f1eafb42695"
+checksum = "cab4bbc152bba3a40d35e4c41a10a500b17854c8b4246e9c6025b59086fe11c2"
 dependencies = [
  "async-fs-io",
  "blake3",
