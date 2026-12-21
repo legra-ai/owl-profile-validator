@@ -35,7 +35,7 @@ every ontology of the case, not only the first one
 ([Conformance §3.1.1.1](https://www.w3.org/TR/owl2-conformance/#Profile_and_Species_Identification_Tests)).
 For the cases below the label and the grammar of the Profiles document
 disagree. This library follows the grammar, and `tests/w3c_profile_labels.rs`
-pins each verdict.
+with the files under `tests/w3c_profile_labels/` pins each verdict.
 
 The [owl2-conformance](https://legra-ai.github.io/owl2-conformance/) harness
 runs every approved case against this library; its
@@ -46,6 +46,8 @@ lists these label errors with the rest of the test-case errata.
 | --- | --- | --- | --- |
 | `WebOnt-backwardCompatibleWith-002` | EL, QL | not EL, not QL | The ontology is one annotation whose subject is an anonymous individual (a blank node). EL and QL have no anonymous individuals ([§2.2.1](https://www.w3.org/TR/owl2-profiles/#Entities), [§3.2.1](https://www.w3.org/TR/owl2-profiles/#Entities_2)); their complete grammars (§6.1, §6.2) have no `AnonymousIndividual := nodeID` rule. See [Individuals](checks/individuals.md#why-annotations-are-included). |
 | `WebOnt-I5.26-001`, `WebOnt-I5.26-002` | EL, QL | not EL, not QL | The ontology says a blank node belongs to a class (`_:x rdf:type _:B`). A class assertion takes an `Individual`, which EL and QL define as `Individual := NamedIndividual` (§2.2.1, §3.2.1). |
+| `bnode2somevaluesfrom`, `somevaluesfrom2bnode`, `WebOnt-someValuesFrom-003` | EL | not EL | One ontology of each case says a property links an individual to a blank node (`ObjectPropertyAssertion( :p :a _:x )`): the premise of the first case, the conclusion of the other two. EL has no anonymous individuals (§2.2.1). These labels are in [W3C's archive of the approved cases](https://www.w3.org/2009/11/owl-test/approved/all.rdf). |
+| `WebOnt-Nothing-001` | EL, QL | not EL, not QL | The ontology is `_:x rdf:type owl:Nothing`: a class assertion about a blank node (§2.2.1, §3.2.1). The label "RL" is right. This label is in W3C's archive too. |
 | `WebOnt-I4.6-004` | not EL | EL | The two ontologies are `EquivalentClasses( :C1 :C2 )` and `SameIndividual( :C1 :C2 )`. EL keeps all assertions of the full language ([§2.2.5](https://www.w3.org/TR/owl2-profiles/#Axioms)); its complete grammar (§6.1) lists `SameIndividual`. The label "not QL" is right. |
 | `Consistent-integer-filler` | not RL | RL | The ontology says an individual belongs to the classes `DataAllValuesFrom( :dp xsd:integer )` and `:A`, and that every `:A` has the value `"18"^^xsd:integer`. RL lets a class assertion use any class expression allowed on the right of a subclass axiom ([§4.2.5](https://www.w3.org/TR/owl2-profiles/#Axioms_3)), and that list has both `DataAllValuesFrom` and `DataHasValue` ([§4.2.3](https://www.w3.org/TR/owl2-profiles/#Class_Expressions_3)). `xsd:integer` is an RL datatype ([§4.2.1](https://www.w3.org/TR/owl2-profiles/#Entities_3)). The labels "not EL" and "not QL" are right. |
 | `Inconsistent-integer-filler` | not RL | RL | The ontology uses `DataHasValue( :hasAge "18"^^xsd:integer )` on the left of a subclass axiom and in a class assertion, and asserts `ObjectComplementOf( :Eighteen )`. RL allows `DataHasValue` on both sides and the complement of a named class on the right (§4.2.3: `superObjectComplementOf := 'ObjectComplementOf' '(' subClassExpression ')'`), and class assertions take the right-hand forms (§4.2.5). The labels "not EL" and "not QL" are right. |

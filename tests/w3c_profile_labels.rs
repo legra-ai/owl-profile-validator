@@ -8,7 +8,12 @@
 //!
 //! `w3c_profile_labels/data_restrictions.rs` pins four more cases, found by
 //! the owl2-conformance harness, whose labels also contradict the grammar.
+//! `w3c_profile_labels/anonymous_individuals.rs` pins four cases that W3C's
+//! own archive of the approved cases labels EL or QL although they assert
+//! anonymous individuals.
 
+#[path = "w3c_profile_labels/anonymous_individuals.rs"]
+mod anonymous_individuals;
 mod common;
 #[path = "w3c_profile_labels/data_restrictions.rs"]
 mod data_restrictions;
