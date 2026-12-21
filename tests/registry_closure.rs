@@ -18,9 +18,12 @@ use owl_profile_validator::{
 };
 use owl_structural_model::{
     DocumentItem, ImportIri, OntologyPool, OntologyRegistry, RegistryError, Residency, Resolution,
+    ThrashCause,
 };
 use tempfile::TempDir;
 
+#[path = "registry_closure/interleaved.rs"]
+mod interleaved;
 #[path = "registry_closure/several_targets.rs"]
 mod several_targets;
 
@@ -318,9 +321,11 @@ async fn thrashing_is_an_error_not_a_verdict() {
             }
         }
     }
-    let Some(MembershipError::Source(RegistryError::Thrashing { reloads, .. })) = failure else {
+    let Some(MembershipError::Source(RegistryError::Thrashing { report, .. })) = failure else {
         panic!("expected Thrashing, got {failure:?}");
     };
-    assert!(reloads >= 4);
+    assert!(report.reloads() >= 4, "{report}");
+    assert_eq!(report.budget(), MemoryBudget::bytes(1));
+    assert_eq!(report.cause(), ThrashCause::OntologyExceedsBudget);
     assert_eq!(pool.stats().dropped_pins(), 0, "{}", pool.stats());
 }
