@@ -361,9 +361,9 @@ dependencies = [
 
 [[package]]
 name = "owl-ontology-pool"
-version = "0.0.6"
+version = "0.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de5360d2db3c7551cf7e45e622b40eacc047a722e095e1556d3241d62ab39380"
+checksum = "d8e75720a64bbf9a6d98efa9a7ab871b630ef53af13e920746fa378aef71aa1a"
 dependencies = [
  "blake3",
  "ciborium",
@@ -425,9 +425,9 @@ dependencies = [
 
 [[package]]
 name = "owl-structural-model"
-version = "2.3.35"
+version = "2.3.38"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3c3f261cf9ab96e824f63e878f11e9fcf97c7d54b01524bb937149838fd7ac7"
+checksum = "a2ddf65c2d0f84319351c5b0c2d314a9c746ee5d44780df3406311a919939d92"
 dependencies = [
  "futures-core",
  "iri-rfc3987",

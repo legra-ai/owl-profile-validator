@@ -38,9 +38,11 @@ impl<T: TargetSelection> MembershipScan<BlankNodeId, T> {
     ///
     /// Documents are visited in dependency order, imported ontologies
     /// first, one at a time: the document is pinned in the pool, its
-    /// header, its ontology annotations and its axioms are streamed into
-    /// the scan, and the pin is released before the next document is
-    /// touched. Nothing of a document is kept after it, so the pool may
+    /// header and then its ontology annotations and axioms, in the order
+    /// the registry yields them, are streamed into the scan, and the pin
+    /// is released before the next document is touched. The registry
+    /// contract promises no order between a document's ontology
+    /// annotations and its axioms, and the scan needs none. Nothing of a document is kept after it, so the pool may
     /// evict it. The document at position `n` of
     /// `resolution.graph().components_in_dependency_order()`, flattened
     /// over the members of each component, has [`DocumentId::new`]`(n)`;
@@ -55,8 +57,9 @@ impl<T: TargetSelection> MembershipScan<BlankNodeId, T> {
     /// Returns [`MembershipError::Source`] with the registry's typed error
     /// when a document cannot be read or its pin cannot be released. That
     /// includes [`RegistryError::ContentChanged`] (a document changed since
-    /// it was resolved) and [`RegistryError::Thrashing`]; neither is ever
-    /// turned into a verdict. Returns [`MembershipError::Sink`] with the
+    /// it was resolved) and [`RegistryError::Thrashing`], whose report
+    /// names the reloads, the window and the pool's memory budget; neither
+    /// is ever turned into a verdict. Returns [`MembershipError::Sink`] with the
     /// sink's error. The adapter follows the document protocol itself, so
     /// [`MembershipError::Input`] does not occur.
     pub async fn scan_resolution<R, K>(

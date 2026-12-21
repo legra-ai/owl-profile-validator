@@ -173,6 +173,8 @@ rules are per document — an unnamed ("anonymous") individual `_:b1` in one
 file is a different thing from `_:b1` in another — and because the ontology
 IRI and the ontology's own annotations have rules too. A document's items
 must arrive together; a document that shows up again later is an error.
+After the header, a document's annotations and axioms may come in any order,
+mixed: the scan checks each one where it arrives.
 
 ```rust
 use std::convert::Infallible;
@@ -255,15 +257,20 @@ the same call answers
 returns `Verdicts`, and every file is still read only once.
 
 `scan_resolution` does what the previous section describes, for you: for each
-document it sends the ontology header, the ontology's own annotations and
-the axioms into the scan, then lets the pool drop the document. Only one
+document it sends the ontology header and then the ontology's own
+annotations and the axioms, in whatever order the registry yields them, into
+the scan, then lets the pool drop the document. Only one
 document needs to be in memory at a time, so a closure far larger than the
 budget can be validated.
 
 If a file cannot be read, has changed since `resolve`, or an import is
-missing, you get an error, never a verdict. `scan_resolution` works with any
-registry that implements the `OntologyRegistry` trait of
-`owl-structural-model`; `owl-ontology-pool` is the ready-made one. The site of
+missing, you get an error, never a verdict. The same holds when the pool has
+to load the same ontology over and over (`RegistryError::Thrashing`): the
+error says how often, in how much time, what the memory budget is and whether
+that one ontology is simply larger than the budget. `scan_resolution` works
+with any registry that implements the `OntologyRegistry` trait of
+`owl-structural-model`, whether its ontologies are files or graphs in a
+database; `owl-ontology-pool` is the ready-made one for files. The site of
 a violation names its document by position: `DocumentId::new(n)` is the
 `n`-th ontology of `resolution.graph().components_in_dependency_order()`.
 
