@@ -145,7 +145,7 @@ pub fn property_hierarchy_and_chains() -> Case {
     Case::new("chains", vec![Document::of(0, axioms)], &[])
 }
 
-pub fn several_documents() -> [Case; 3] {
+pub fn several_documents() -> [Case; 4] {
     let split = vec![
         Document::of(0, taxonomy()),
         Document::of(1, vec![edge(1, 2), edge(2, 3)]),
@@ -163,7 +163,21 @@ pub fn several_documents() -> [Case; 3] {
         ),
         Annotation::new(iri("urn:note"), AnnotationValue::AnonymousIndividual(4)),
     ];
+    // Names an ontology annotation may not use in OWL 2 DL: a reserved IRI
+    // as its property, and a datatype outside the OWL 2 datatype map.
+    let mut misnamed = Document::of(0, taxonomy());
+    misnamed.annotations = vec![
+        Annotation::new(
+            iri("http://www.w3.org/1999/02/22-rdf-syntax-ns#value"),
+            AnnotationValue::Literal(typed("1", "integer")),
+        ),
+        Annotation::new(
+            iri("urn:note"),
+            AnnotationValue::Literal(typed("2026-12-21", "date")),
+        ),
+    ];
     [
+        Case::new("ontology annotation names", vec![misnamed], &[]),
         Case::new("split forest", split, &[Target::OwlDl, RL]),
         Case::new("cycle", cyclic, &[]),
         Case::new(

@@ -50,7 +50,11 @@ impl std::error::Error for DatatypeAdmissionWorkLimit {}
 /// Checks the §11.2 restriction on datatypes over the complete axiom
 /// closure, including imports. Occurrences are datatype declarations, named
 /// data ranges and restricted datatypes (nested in class expressions too),
-/// and literal datatypes, including literals in axiom annotations. Ordinary
+/// and literal datatypes, including literals in axiom annotations.
+/// Ontology annotations are not part of the axiom closure; their literals
+/// are checked by
+/// [`check_ontology_annotation_datatype_admission`](crate::check_ontology_annotation_datatype_admission).
+/// Ordinary
 /// language-tagged literals have the datatype `rdf:PlainLiteral`. A
 /// definition may follow the occurrences it admits, so the verdict is the
 /// earliest occurrence of a datatype still undefined when the stream ends.
@@ -80,6 +84,12 @@ impl DatatypeAdmission {
         }
     }
 
+    /// True for `rdfs:Literal` and the datatypes of the OWL 2 datatype map,
+    /// which need no datatype definition.
+    pub(crate) fn is_predefined(datatype: &str) -> bool {
+        datatype == RDFS_LITERAL || LexicalSpace::of(datatype).is_some()
+    }
+
     fn visit(&mut self) -> Result<(), DatatypeAdmissionWorkLimit> {
         self.remaining = self
             .remaining
@@ -95,10 +105,7 @@ impl DatatypeAdmission {
     ) -> Result<(), DatatypeAdmissionWorkLimit> {
         self.visit()?;
         let occurrence = counter.next();
-        if datatype != RDFS_LITERAL
-            && LexicalSpace::of(datatype).is_none()
-            && !self.defined.contains(datatype)
-        {
+        if !Self::is_predefined(datatype) && !self.defined.contains(datatype) {
             self.occurrences.record(datatype, occurrence, ());
         }
         Ok(())

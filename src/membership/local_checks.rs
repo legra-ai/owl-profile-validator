@@ -11,8 +11,9 @@ use crate::{
     check_axiom_data_ranges, check_axiom_form, check_axiom_literal_datatypes,
     check_axiom_literal_lexical_forms, check_datatype_declaration,
     check_el_axiom_object_properties, check_el_class_expressions,
-    check_ontology_annotation_anonymous_individuals, check_ontology_annotation_literal_datatypes,
-    check_ontology_annotation_literal_lexical_forms, check_ql_class_positions,
+    check_ontology_annotation_anonymous_individuals, check_ontology_annotation_datatype_admission,
+    check_ontology_annotation_literal_datatypes, check_ontology_annotation_literal_lexical_forms,
+    check_ontology_annotation_reserved_properties, check_ql_class_positions,
     check_reserved_ontology_iri, check_rl_class_positions, check_rl_predefined_properties,
     check_top_data_property_usage,
     membership::{check_kind::CheckKind, violation::Evidence},
@@ -64,6 +65,8 @@ impl CheckKind {
             | Self::OntologyAnnotationAnonymousIndividuals
             | Self::AxiomLiteralLexicalForms
             | Self::OntologyAnnotationLiteralLexicalForms
+            | Self::OntologyAnnotationDatatypeAdmission
+            | Self::OntologyAnnotationReservedProperties
             | Self::TopDataPropertyUsage
             | Self::ReservedEntity
             | Self::ReservedDeclarations
@@ -107,6 +110,14 @@ impl CheckKind {
                     Err(_) => Finding::LiteralBeyondLimits,
                 }
             }
+            (Self::OntologyAnnotationDatatypeAdmission, _) => Finding::of(
+                check_ontology_annotation_datatype_admission(annotations).await,
+                Evidence::OntologyAnnotationDatatypeAdmission,
+            ),
+            (Self::OntologyAnnotationReservedProperties, _) => Finding::of(
+                check_ontology_annotation_reserved_properties(annotations).await,
+                Evidence::OntologyAnnotationReservedProperties,
+            ),
             (
                 Self::OntologyAnnotationLiteralDatatypes
                 | Self::OntologyAnnotationAnonymousIndividuals,
@@ -224,6 +235,8 @@ impl CheckKind {
                 | Self::OntologyAnnotationLiteralDatatypes
                 | Self::OntologyAnnotationAnonymousIndividuals
                 | Self::OntologyAnnotationLiteralLexicalForms
+                | Self::OntologyAnnotationDatatypeAdmission
+                | Self::OntologyAnnotationReservedProperties
                 | Self::ReservedOntologyIri
                 | Self::ReservedEntity
                 | Self::ReservedDeclarations

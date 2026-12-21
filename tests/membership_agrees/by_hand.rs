@@ -12,8 +12,9 @@ use owl_profile_validator::{
     check_annotation_anonymous_individuals, check_assertion_individuals, check_axiom_data_ranges,
     check_axiom_form, check_axiom_literal_datatypes, check_axiom_literal_lexical_forms,
     check_datatype_declaration, check_el_axiom_object_properties, check_el_class_expressions,
-    check_ontology_annotation_anonymous_individuals, check_ontology_annotation_literal_datatypes,
-    check_ontology_annotation_literal_lexical_forms, check_ql_class_positions,
+    check_ontology_annotation_anonymous_individuals, check_ontology_annotation_datatype_admission,
+    check_ontology_annotation_literal_datatypes, check_ontology_annotation_literal_lexical_forms,
+    check_ontology_annotation_reserved_properties, check_ql_class_positions,
     check_reserved_ontology_iri, check_rl_class_positions, check_rl_predefined_properties,
     check_top_data_property_usage,
 };
@@ -71,6 +72,18 @@ impl ByHand {
             self.note(
                 "check_ontology_annotation_literal_lexical_forms",
                 ill_typed.unwrap().is_some(),
+            );
+            let undefined =
+                check_ontology_annotation_datatype_admission(&document.annotations).await;
+            self.note(
+                "check_ontology_annotation_datatype_admission",
+                undefined.is_some(),
+            );
+            let reserved =
+                check_ontology_annotation_reserved_properties(&document.annotations).await;
+            self.note(
+                "check_ontology_annotation_reserved_properties",
+                reserved.is_some(),
             );
         }
         for axiom in &axioms {

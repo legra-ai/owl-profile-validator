@@ -67,6 +67,33 @@ its own — are left to the datatype admission rules. If a literal is too large
 or exceeds a validator limit, the check returns an `UndecidedLiteral` error
 instead of guessing: that means "unknown", not "valid".
 
+## Literals in ontology annotations
+
+An annotation on the ontology itself (its title, its release date) is not an
+axiom, so the global datatype rules below, which the standard states for the
+axioms of the closure, do not cover it. Its literals still have rules:
+
+- **The text must be valid for the type** — `check_ontology_annotation_literal_lexical_forms`, above.
+- **The type must be a built-in one** — `check_ontology_annotation_datatype_admission`.
+  The datatype of every literal in an ontology annotation, nested annotations
+  included, must be in the OWL 2 datatype map (or be `rdfs:Literal`). It
+  reports an `UndefinedAnnotationDatatype` naming the exact annotation and
+  literal. Three cases, with the sentence of the standard for each:
+
+  | The literal's datatype is… | Verdict | Why |
+  | --- | --- | --- |
+  | a reserved name outside the map, like `xsd:date` | not allowed | [§5.2](https://www.w3.org/TR/owl2-syntax/#Datatypes): "An IRI used to identify a datatype in an OWL 2 DL ontology MUST be rdfs:Literal, or identify a datatype in the OWL 2 datatype map, or not be in the reserved vocabulary". |
+  | your own datatype with a `DatatypeDefinition` | not allowed | [§9.4](https://www.w3.org/TR/owl2-syntax/#Datatype_Definitions): such datatypes "have empty lexical spaces and therefore they MUST NOT occur in literals". |
+  | your own datatype without a definition | not allowed | The standard is not explicit here. [§11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure) demands a definition only for datatypes "occurring in" the axioms. But §5.2 sums up that the rules "require each datatype in an OWL 2 DL ontology" to be `rdfs:Literal`, in the map or defined; [§4](https://www.w3.org/TR/owl2-syntax/#Datatype_Maps) says the map "lists the datatypes that can be used in OWL 2 ontologies"; and [§5.7](https://www.w3.org/TR/owl2-syntax/#Literals) requires every literal's text to be valid for its datatype, which a datatype nobody defined cannot offer. The library follows those three. |
+
+  Because all three cases end the same way, the check needs no knowledge of
+  the rest of the closure and judges one annotation at a time.
+- **No declaration is needed.** Declarations are required for what occurs in
+  an axiom ([§5.8.1](https://www.w3.org/TR/owl2-syntax/#Typing_Constraints_of_OWL_2_DL)),
+  and the built-in datatypes are declared by OWL itself.
+- **Profiles** narrow the list further: `check_ontology_annotation_literal_datatypes`,
+  above, applies the EL, QL or RL list.
+
 ## Custom datatype definitions (OWL 2 DL, global)
 
 These checks stream the whole imports closure (see
@@ -78,7 +105,7 @@ the diagnostics own their evidence and name axioms by `AxiomPosition`.
 | --- | --- |
 | `DatatypeDefinitions` | You may not redefine a built-in datatype, and each custom datatype has at most one (structurally distinct) definition. Identical repeated rows count once. The budget limits axiom visits. To compare definitions structurally it keeps the first definition of each defined datatype. |
 | `DatatypeDefinitionOrder` | Datatype definitions may not depend on themselves, directly or in a cycle — including through nested data ranges or typed literals. Returns an error when the budget runs out. |
-| `DatatypeAdmission` | Every datatype that occurs — in a declaration, a data range, a literal or an axiom annotation — is `rdfs:Literal`, a member of the OWL 2 datatype map, or defined by a `DatatypeDefinition` in the closure ([§11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure)). Reports an `UndefinedDatatype`; for example `xsd:date`, which is not in the map, is reported. |
+| `DatatypeAdmission` | Every datatype that occurs in an axiom — in a declaration, a data range, a literal or an axiom annotation — is `rdfs:Literal`, a member of the OWL 2 datatype map, or defined by a `DatatypeDefinition` in the closure ([§11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure)). Reports an `UndefinedDatatype`; for example `xsd:date`, which is not in the map, is reported. |
 | `DefinedDatatypeUses` | A defined datatype may be used as a plain named range, but not inside a datatype restriction or as a literal's type. Finds such uses, including inside class expressions, data ranges and axiom annotations; the diagnostic gives the position of the first such use, the operand kind, and the position of the datatype's definition. |
 
 Declaration of datatypes is covered in [Declarations](declarations.md).

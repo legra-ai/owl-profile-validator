@@ -13,7 +13,8 @@ use owl_profile_validator::{
     AnonymousOperands, ClosureCheck, DocumentId, Profile, ReservedDeclarations, ScopedAxiom,
     check_assertion_individuals, check_axiom_data_ranges, check_axiom_literal_datatypes,
     check_axiom_literal_lexical_forms, check_data_range, check_el_axiom_object_properties,
-    check_el_class_expressions, check_ontology_annotation_literal_datatypes,
+    check_el_class_expressions, check_ontology_annotation_datatype_admission,
+    check_ontology_annotation_literal_datatypes, check_ontology_annotation_reserved_properties,
     check_top_data_property_usage,
 };
 use owl_structural_model::{
@@ -144,6 +145,16 @@ fn wide_annotations_yield_while_their_literals_are_checked() {
         Profile::El,
         &annotations,
     ));
+    assert!(violation.is_none());
+    assert!(yields > 0);
+    let (violation, yields) = drive(assert_send(check_ontology_annotation_datatype_admission(
+        &annotations,
+    )));
+    assert!(violation.is_none());
+    assert!(yields > 0);
+    let (violation, yields) = drive(assert_send(check_ontology_annotation_reserved_properties(
+        &annotations,
+    )));
     assert!(violation.is_none());
     assert!(yields > 0);
 }

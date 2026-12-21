@@ -50,6 +50,8 @@ so a check cannot be added without appearing here.
 | `check_ontology_annotation_anonymous_individuals` | ontology annotation | ✓ | ✓ | – | – |
 | `check_axiom_literal_lexical_forms` | one axiom | ✓ | ✓ | ✓ | ✓ |
 | `check_ontology_annotation_literal_lexical_forms` | ontology annotation | ✓ | ✓ | ✓ | ✓ |
+| `check_ontology_annotation_datatype_admission` | ontology annotation | ✓ | ✓ | ✓ | ✓ |
+| `check_ontology_annotation_reserved_properties` | ontology annotation | ✓ | ✓ | ✓ | ✓ |
 | `check_top_data_property_usage` | one axiom | ✓ | ✓ | ✓ | ✓ |
 | `check_reserved_ontology_iri` | ontology header | ✓ | ✓ | ✓ | ✓ |
 | `check_reserved_entity` | one operand | via `ReservedDeclarations` | via `ReservedDeclarations` | via `ReservedDeclarations` | via `ReservedDeclarations` |
