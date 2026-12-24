@@ -7,7 +7,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{corpus::Corpus, ours::Validator, subjects::Subject};
+use crate::{
+    corpus::Corpus,
+    ours::Validator,
+    subjects::{Subject, Verdict},
+};
 
 /// System allocator that tracks live and peak heap bytes.
 pub struct PeakAllocator {
@@ -80,19 +84,19 @@ pub struct Measurement {
     best: Duration,
     peak_bytes: usize,
     bytes: usize,
-    result: usize,
+    verdict: Verdict,
 }
 
 impl Measurement {
     const RUNS: usize = 5;
     pub const HEADER: &str = "operation          subject                    best ms     MiB/s   \
-                              peak heap MiB   result";
+                              peak heap MiB   verdict";
 
     pub fn take(allocator: &PeakAllocator, subject: Subject, corpus: &Corpus) -> Self {
         let input = subject.prepare(corpus);
         let validator = Validator::new();
         let base = allocator.reset_peak();
-        let result = black_box(subject.execute(&input, &validator));
+        let verdict = black_box(subject.execute(&input, &validator));
         let peak_bytes = allocator.peak().saturating_sub(base);
         let best = (0..Self::RUNS)
             .map(|_| {
@@ -107,7 +111,7 @@ impl Measurement {
             best,
             peak_bytes,
             bytes: corpus.text().len(),
-            result,
+            verdict,
         }
     }
 }
@@ -117,13 +121,13 @@ impl fmt::Display for Measurement {
         let seconds = self.best.as_secs_f64();
         write!(
             f,
-            "{:<18} {:<24} {:>9.1} {:>9.1} {:>15.1} {:>17}",
+            "{:<18} {:<24} {:>9.1} {:>9.1} {:>15.3}   {}",
             self.subject.operation(),
             self.subject.label(),
             seconds * 1e3,
             self.bytes as f64 / seconds / (1 << 20) as f64,
             self.peak_bytes as f64 / (1 << 20) as f64,
-            self.result,
+            self.verdict,
         )
     }
 }
@@ -139,7 +143,7 @@ impl Results {
     pub fn from_env() -> Self {
         Self {
             path: std::env::var("BENCH_RESULTS").ok(),
-            rows: String::from("operation\tsubject\tside\tnanos\tpeak_bytes\n"),
+            rows: String::from("operation\tsubject\tside\tnanos\tpeak_bytes\tverdict\n"),
         }
     }
 
@@ -147,12 +151,13 @@ impl Results {
         let subject = measurement.subject;
         writeln!(
             self.rows,
-            "{}\t{}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{}\t{}",
             subject.operation(),
             subject.label(),
             subject.side().as_str(),
             measurement.best.as_nanos(),
             measurement.peak_bytes,
+            measurement.verdict,
         )
         .expect("writing to a String succeeds");
     }
