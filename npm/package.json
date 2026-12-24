@@ -1,6 +1,6 @@
 {
   "name": "@legra-ai/owl-profile-validator",
-  "version": "0.0.26",
+  "version": "0.0.0",
   "description": "Find out which OWL 2 profiles an ontology fits, and which statements break them",
   "keywords": ["owl", "owl2", "ontology", "rdf", "profile", "validator"],
   "license": "Apache-2.0",
@@ -21,11 +21,11 @@
     "test": "node --test tests/*.test.cjs"
   },
   "optionalDependencies": {
-    "@legra-ai/owl-profile-validator-linux-x64": "0.0.26",
-    "@legra-ai/owl-profile-validator-linux-arm64": "0.0.26",
-    "@legra-ai/owl-profile-validator-darwin-arm64": "0.0.26",
-    "@legra-ai/owl-profile-validator-win32-x64": "0.0.26",
-    "@legra-ai/owl-profile-validator-win32-arm64": "0.0.26"
+    "@legra-ai/owl-profile-validator-linux-x64": "0.0.0",
+    "@legra-ai/owl-profile-validator-linux-arm64": "0.0.0",
+    "@legra-ai/owl-profile-validator-darwin-arm64": "0.0.0",
+    "@legra-ai/owl-profile-validator-win32-x64": "0.0.0",
+    "@legra-ai/owl-profile-validator-win32-arm64": "0.0.0"
   },
   "publishConfig": {
     "access": "public"
