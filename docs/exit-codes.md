@@ -1,7 +1,6 @@
 ---
 title: Exit codes and CI
-parent: Use it from the command line
-nav_order: 2
+nav_order: 3
 permalink: /command-line/exit-codes/
 ---
 
@@ -66,5 +65,5 @@ jobs:
       - run: owl-profile-validator ontology/my-ontology.ttl --target el
 ```
 
-To pin a version, replace `latest/download` with `download/v0.0.30`, for
+To pin a version, replace `latest/download` with `download/v0.0.31`, for
 example.

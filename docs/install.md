@@ -1,7 +1,6 @@
 ---
 title: Install the tool
-parent: Use it from the command line
-nav_order: 1
+nav_order: 2
 permalink: /command-line/install/
 ---
 

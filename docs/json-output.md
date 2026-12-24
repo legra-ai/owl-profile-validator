@@ -1,7 +1,6 @@
 ---
 title: JSON output
-parent: Use it from the command line
-nav_order: 3
+nav_order: 4
 permalink: /command-line/json/
 ---
 
@@ -18,7 +17,7 @@ still running. If it reads slowly, the check waits for it.
 ```json
 {"type":"violation","check":"check_axiom_form","targets":["el"],"title":"Kinds of statement the profile does not have","reason":"OWL 2 EL has no FunctionalObjectProperty statements.","spec":"https://www.w3.org/TR/owl2-profiles/#Axioms","statement":"FunctionalObjectProperty(<http://example.org/pets#hasOwner>)","part":"axiom","file":"pets.ttl","ontology":"http://example.org/pets","certain":true}
 {"type":"verdict","target":"el","outcome":"does-not-fit","because":[],"violations":1,"checks":[{"check":"check_axiom_form","violations":1,"first_only":false}]}
-{"type":"summary","inputs":["pets.ttl"],"required":["el"],"documents":1,"axioms":2,"missing_imports":0,"unreadable_statements":0,"elapsed_ms":4,"version":"0.0.30","exit_code":1}
+{"type":"summary","inputs":["pets.ttl"],"required":["el"],"documents":1,"axioms":2,"missing_imports":0,"unreadable_statements":0,"elapsed_ms":4,"version":"0.0.31","exit_code":1}
 ```
 
 For example, count the violations of each rule of OWL 2 EL with
@@ -40,7 +39,7 @@ profile you asked about; a rule of one profile names that profile only.
 
 | Field | Value |
 | --- | --- |
-| `check` | The name of the check, as in [The checks](../checks/README.md). |
+| `check` | The name of the check, as in [The checks](checks/README.md). |
 | `targets` | The profiles this counts against: `dl`, `el`, `ql`, `rl`. |
 | `title` | The rule, in a few words. |
 | `reason` | Why the statement is not allowed, in one sentence. |
