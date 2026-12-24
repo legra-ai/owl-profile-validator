@@ -9,20 +9,47 @@ three restricted **profiles** — **EL**, **QL** and **RL** — that give up som
 expressiveness in exchange for fast, predictable reasoning. Full OWL 2 DL
 itself also has a few global rules every ontology must follow.
 
-This Rust library checks an ontology against those rules. Every check points at
-the exact statement (an *axiom*) and, where useful, the exact part of it that
+This project checks an ontology against those rules, as a command-line tool and
+as a Rust library. Every check points at the exact statement (an *axiom*) that
 breaks the rule, so you can fix it or decide which profile fits your data.
+
+## Check an ontology from the command line
+
+```sh
+brew install legra-ai/tap/owl-profile-validator
+owl-profile-validator my-ontology.ttl
+```
+
+```text
+Checked my-ontology.ttl and 1 imported ontology: 10 statements.
+
+  Profile   Result        Violations
+  OWL 2 DL  fits          none found
+  OWL 2 EL  does not fit  3
+  OWL 2 QL  does not fit  3
+  OWL 2 RL  fits          none found
+```
+
+Below the table it lists the statements that break each rule, with the file,
+the reason in one sentence and a link to the standard. It reads Turtle,
+RDF/XML, JSON-LD, OWL functional syntax and OWL/XML, and finds imported
+ontologies on your computer. No programming needed:
+[Use it from the command line](docs/command-line/README.md) ·
+[Install](docs/command-line/install.md) ·
+[Exit codes and CI](docs/command-line/exit-codes.md) ·
+[JSON output](docs/command-line/json.md)
 
 ## Where to start
 
 | If you want to… | Read |
 | --- | --- |
+| Check an ontology file without programming | [Use it from the command line](docs/command-line/README.md) |
 | Understand the terms (ontology, axiom, profile, imports closure) | [OWL concepts in plain language](docs/concepts.md) |
 | Ask "is this ontology in EL, QL or RL?" from Rust | [Getting started](docs/getting-started.md) — one type, `MembershipScan`, runs every check and returns the verdict |
 | See what is checked, and run a single check yourself | [The checks](docs/checks/README.md) |
 | Know which standards this follows and what it does *not* promise | [Standards and limits](docs/standards.md) |
 
-## In one paragraph
+## The library in one paragraph
 
 `MembershipScan` answers the whole question. Give it a target (EL, QL, RL or
 OWL 2 DL) and the ontology together with everything it imports, as an

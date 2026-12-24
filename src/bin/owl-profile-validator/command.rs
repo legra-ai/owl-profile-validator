@@ -1,0 +1,143 @@
+//! One run of the tool.
+
+use std::{sync::Arc, time::Instant};
+
+use owl_ontology_pool::{InProcessPool, LocalLoader, MappingRefusals, SessionRegistry};
+use owl_structural_model::{OntologyRegistry, RegistryError};
+use tokio::io::AsyncWriteExt;
+
+use crate::{
+    args::{Args, InputPath},
+    exit::ExitStatus,
+    failure::Failure,
+    imports::ImportLoader,
+    input::{Inputs, SpooledInput},
+    memory::PoolBudget,
+    place::FileName,
+    report::{Report, Summary},
+    scan::{Closure, Refusals, Scan},
+};
+
+/// One run of the tool.
+pub struct Command {
+    args: Args,
+    report: Report,
+}
+
+impl Command {
+    pub fn new(args: Args) -> Self {
+        let report = Report::new(args.format, args.all);
+        Self { args, report }
+    }
+
+    /// Run, and say how it ended.
+    ///
+    /// The futures of its stages are large and live on the heap: the main
+    /// thread of a Windows process has a stack of 1 MiB.
+    pub async fn run(mut self) -> ExitStatus {
+        let ended = if self.args.inputs.contains(&InputPath::StandardInput) {
+            Box::pin(self.with_standard_input()).await
+        } else {
+            Box::pin(self.check(None)).await
+        };
+        match ended {
+            Ok(status) => status,
+            Err(failure) => self.fail(&failure).await,
+        }
+    }
+
+    /// Check standard input, and remove its copy on disk however the run
+    /// ends.
+    async fn with_standard_input(&mut self) -> Result<ExitStatus, Failure> {
+        let spooled = SpooledInput::create();
+        let ended = tokio::select! {
+            ended = async {
+                spooled.fill().await.map_err(Failure::StandardInput)?;
+                Box::pin(self.check(Some(&spooled))).await
+            } => ended,
+            interrupted = tokio::signal::ctrl_c() => {
+                Err(interrupted.map_or_else(Failure::StandardInput, |()| Failure::Interrupted))
+            }
+        };
+        let removed = spooled.remove().await;
+        if matches!(ended, Err(Failure::Interrupted)) {
+            // A read of standard input cannot be cancelled, and the runtime
+            // would wait for it.
+            std::process::exit(ExitStatus::Interrupted.code().into());
+        }
+        let status = ended?;
+        removed.map_err(Failure::StandardInput)?;
+        Ok(status)
+    }
+
+    async fn check(&mut self, spooled: Option<&SpooledInput>) -> Result<ExitStatus, Failure> {
+        let start = Instant::now();
+        let args = &self.args;
+        for directory in &args.searches {
+            let file = |source| Failure::File {
+                path: directory.clone(),
+                source,
+            };
+            let metadata = tokio::fs::metadata(directory).await.map_err(file)?;
+            if !metadata.is_dir() {
+                return Err(file(std::io::ErrorKind::NotADirectory.into()));
+            }
+        }
+        let budget = PoolBudget::choose(args.memory)
+            .await
+            .map_err(Failure::Memory)?;
+        let inputs = Inputs::discover(&args.inputs, spooled).await?;
+        let refusals = Arc::new(Refusals::default());
+        let local = LocalLoader::builder()
+            .mapping_refusals(MappingRefusals::Observe(refusals.clone()))
+            .build();
+        let loader =
+            ImportLoader::try_new(local, inputs.files(), &args.catalogs, args.searches.clone())
+                .await
+                .map_err(|error| Failure::Closure(RegistryError::Source(error)))?;
+        let registry = SessionRegistry::new(InProcessPool::new(budget), loader);
+        let closure = Box::pin(Closure::resolve(&registry, inputs.files())).await?;
+        let scan = Scan::new(&registry, &closure, &refusals, &mut self.report);
+        let (verdicts, answers) = Box::pin(scan.run(args.target_set(), args.budget())).await?;
+        let required = args.required();
+        let status = answers.status(required);
+        let summary = Summary {
+            inputs: inputs
+                .files()
+                .iter()
+                .map(|input| FileName::of(&input.path))
+                .collect(),
+            documents: closure.documents().len(),
+            axioms: verdicts.axioms(),
+            elapsed: start.elapsed(),
+            verdicts,
+            answers,
+            required,
+            status,
+            missing: closure.missing().to_vec(),
+            refusals: refusals.groups(),
+            rivals: closure.rivals().to_vec(),
+            unreadable: registry.loader().unreadable().to_vec(),
+            skipped: inputs.skipped().to_vec(),
+        };
+        self.report.finish(&summary).await?;
+        Ok(status)
+    }
+
+    /// Say why the run failed, unless the reader of the output has left.
+    async fn fail(&mut self, failure: &Failure) -> ExitStatus {
+        let status = failure.status();
+        if failure.is_closed_output() {
+            return status;
+        }
+        let message = failure.to_string();
+        // Standard error still says it when standard output cannot.
+        let _ = self.report.failed(&message, status).await;
+        let mut stderr = tokio::io::stderr();
+        let line = format!("owl-profile-validator: {message}\n");
+        // There is nowhere left to report a failure of standard error.
+        let _ = stderr.write_all(line.as_bytes()).await;
+        let _ = stderr.flush().await;
+        status
+    }
+}
