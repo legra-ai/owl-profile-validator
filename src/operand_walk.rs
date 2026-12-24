@@ -66,10 +66,21 @@ enum Cursor<'a, L, B> {
     Facets(Iter<'a, FacetRestriction<L>>),
 }
 
+/// The operand to visit next, ahead of every pending cursor. Most operands are
+/// the only one of their parent, and need no cursor of their own.
+enum Operand<'a, L, B> {
+    Class(&'a ClassExpression<L, B>),
+    Range(&'a DataRange<L>),
+    Literal(&'a L),
+}
+
 /// A depth-first walk that yields once per [`Cooperation::UNITS_PER_YIELD`]
 /// operands.
 pub(crate) struct OperandWalk<'a, 'v, L, B, V> {
     visitor: &'v mut V,
+    next: Option<Operand<'a, L, B>>,
+    /// The superclass of a `SubClassOf`, visited after all of its subclass.
+    last: Option<&'a ClassExpression<L, B>>,
     cursors: CursorStack<Cursor<'a, L, B>>,
     cooperation: Cooperation,
 }
@@ -78,6 +89,8 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
     pub(crate) fn new(visitor: &'v mut V) -> Self {
         Self {
             visitor,
+            next: None,
+            last: None,
             cursors: CursorStack::new(),
             cooperation: Cooperation::new(),
         }
@@ -86,49 +99,63 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
     /// Visit the class expressions, data ranges and literals of `axiom`.
     pub(crate) async fn axiom(mut self, axiom: &'a Axiom<L, B>) -> Option<V::Found> {
         use Axiom::*;
-        let cursor = match axiom {
-            DataPropertyRange { range, .. } => {
-                Cursor::Ranges(std::slice::from_ref(range.as_data_range()).iter())
-            }
-            DatatypeDefinition { range, .. } => Cursor::Ranges(std::slice::from_ref(range).iter()),
+        self.next = match axiom {
+            DataPropertyRange { range, .. } => Some(Operand::Range(range.as_data_range())),
+            DatatypeDefinition { range, .. } => Some(Operand::Range(range)),
             SubClassOf {
                 sub_class,
                 super_class,
                 ..
             } => {
-                self.cursors
-                    .push(Cursor::Classes(std::slice::from_ref(super_class).iter()));
-                Cursor::Classes(std::slice::from_ref(sub_class).iter())
+                self.last = Some(super_class);
+                Some(Operand::Class(sub_class))
             }
             EquivalentClasses { classes, .. }
             | DisjointClasses { classes, .. }
-            | DisjointUnion { classes, .. } => Cursor::Classes(classes.iter()),
+            | DisjointUnion { classes, .. } => {
+                self.cursors.push(Cursor::Classes(classes.iter()));
+                None
+            }
             ObjectPropertyDomain { domain: class, .. }
             | ObjectPropertyRange { range: class, .. }
             | DataPropertyDomain { domain: class, .. }
             | HasKey { class, .. }
-            | ClassAssertion { class, .. } => Cursor::Classes(std::slice::from_ref(class).iter()),
+            | ClassAssertion { class, .. } => Some(Operand::Class(class)),
             DataPropertyAssertion { value, .. }
             | NegativeDataPropertyAssertion { value, .. }
             | AnnotationAssertion {
                 value: AnnotationValue::Literal(value),
                 ..
-            } => Cursor::Literals(std::slice::from_ref(value).iter()),
+            } => Some(Operand::Literal(value)),
             _ => return None,
         };
-        self.cursors.push(cursor);
         self.run().await
     }
 
     /// Visit `root` and the ranges and literals nested within it.
     pub(crate) async fn range(mut self, root: &'a DataRange<L>) -> Option<V::Found> {
-        self.cursors
-            .push(Cursor::Ranges(std::slice::from_ref(root).iter()));
+        self.next = Some(Operand::Range(root));
         self.run().await
     }
 
     async fn run(&mut self) -> Option<V::Found> {
-        while let Some(cursor) = self.cursors.last_mut() {
+        loop {
+            if let Some(operand) = self.next.take() {
+                let found = match operand {
+                    Operand::Class(class) => self.class(class),
+                    Operand::Range(range) => self.data_range(range),
+                    Operand::Literal(literal) => self.visitor.literal(literal),
+                };
+                if found.is_some() {
+                    return found;
+                }
+                self.cooperation.tick().await;
+                continue;
+            }
+            let Some(cursor) = self.cursors.last_mut() else {
+                self.next = Some(Operand::Class(self.last.take()?));
+                continue;
+            };
             let found = match cursor {
                 Cursor::Classes(iter) => iter.next().map(|class| self.class(class)),
                 Cursor::DataProperties(iter) => iter.next().map(|iri| {
@@ -152,7 +179,6 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
                 Some(None) => self.cooperation.tick().await,
             }
         }
-        None
     }
 
     fn class(&mut self, expression: &'a ClassExpression<L, B>) -> Option<V::Found> {
@@ -160,14 +186,32 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
         if let Some(found) = self.visitor.class(expression) {
             return Some(found);
         }
-        let (property, cursor) = match expression {
+        let (property, next) = match expression {
+            Named(_) => return None,
             ObjectIntersectionOf(operands) | ObjectUnionOf(operands) => {
-                (None, Cursor::Classes(operands.iter()))
+                self.cursors.push(Cursor::Classes(operands.iter()));
+                return None;
             }
-            ObjectComplementOf(filler) => (
-                None,
-                Cursor::Classes(std::slice::from_ref(filler.as_ref()).iter()),
-            ),
+            ObjectOneOf(members) => {
+                self.cursors.push(Cursor::Members(members.iter()));
+                return None;
+            }
+            DataSomeValuesFrom { properties, range } | DataAllValuesFrom { properties, range } => {
+                if let [property] = properties.as_slice() {
+                    self.next = Some(Operand::Range(range));
+                    return self
+                        .visitor
+                        .class_property(EntityKind::DataProperty, property.as_str());
+                }
+                self.cursors
+                    .push(Cursor::Ranges(std::slice::from_ref(range).iter()));
+                self.cursors.push(Cursor::DataProperties(properties.iter()));
+                return None;
+            }
+            ObjectComplementOf(filler) => {
+                self.next = Some(Operand::Class(filler));
+                return None;
+            }
             ObjectSomeValuesFrom { property, filler }
             | ObjectAllValuesFrom { property, filler }
             | ObjectMinCardinality {
@@ -179,19 +223,11 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
             | ObjectExactCardinality {
                 property, filler, ..
             } => (
-                Some((EntityKind::ObjectProperty, object_iri(property))),
-                Cursor::Classes(std::slice::from_ref(filler.as_ref()).iter()),
+                (EntityKind::ObjectProperty, object_iri(property)),
+                Some(Operand::Class(filler.as_ref())),
             ),
-            ObjectOneOf(members) => (None, Cursor::Members(members.iter())),
             ObjectHasValue { property, .. } | ObjectHasSelf { property } => {
-                return self
-                    .visitor
-                    .class_property(EntityKind::ObjectProperty, object_iri(property));
-            }
-            DataSomeValuesFrom { properties, range } | DataAllValuesFrom { properties, range } => {
-                self.cursors
-                    .push(Cursor::Ranges(std::slice::from_ref(range).iter()));
-                (None, Cursor::DataProperties(properties.iter()))
+                ((EntityKind::ObjectProperty, object_iri(property)), None)
             }
             DataMinCardinality {
                 property, range, ..
@@ -202,22 +238,17 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
             | DataExactCardinality {
                 property, range, ..
             } => (
-                Some((EntityKind::DataProperty, property.as_str())),
-                Cursor::Ranges(std::slice::from_ref(range.as_data_range()).iter()),
+                (EntityKind::DataProperty, property.as_str()),
+                Some(Operand::Range(range.as_data_range())),
             ),
             DataHasValue { property, value } => (
-                Some((EntityKind::DataProperty, property.as_str())),
-                Cursor::Literals(std::slice::from_ref(value).iter()),
+                (EntityKind::DataProperty, property.as_str()),
+                Some(Operand::Literal(value)),
             ),
-            Named(_) => return None,
         };
-        if let Some((kind, iri)) = property
-            && let Some(found) = self.visitor.class_property(kind, iri)
-        {
-            return Some(found);
-        }
-        self.cursors.push(cursor);
-        None
+        self.next = next;
+        let (kind, iri) = property;
+        self.visitor.class_property(kind, iri)
     }
 
     fn data_range(&mut self, range: &'a DataRange<L>) -> Option<V::Found> {
@@ -232,7 +263,8 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
                 Cursor::Ranges(operands.iter())
             }
             DataRange::DataComplementOf(operand) => {
-                Cursor::Ranges(std::slice::from_ref(operand.as_ref()).iter())
+                self.next = Some(Operand::Range(operand.as_ref()));
+                return None;
             }
             DataRange::DataOneOf(values) => Cursor::Literals(values.iter()),
             DataRange::DatatypeRestriction { restrictions, .. } => {

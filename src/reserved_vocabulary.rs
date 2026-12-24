@@ -11,14 +11,18 @@ pub enum OntologyIriPosition {
 }
 
 pub(crate) fn is_reserved(iri: &str) -> bool {
+    // One comparison rules out almost every name of a closure.
+    let Some(path) = iri.strip_prefix("http://www.w3.org/") else {
+        return false;
+    };
     [
-        "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-        "http://www.w3.org/2000/01/rdf-schema#",
-        "http://www.w3.org/2001/XMLSchema#",
-        "http://www.w3.org/2002/07/owl#",
+        "1999/02/22-rdf-syntax-ns#",
+        "2000/01/rdf-schema#",
+        "2001/XMLSchema#",
+        "2002/07/owl#",
     ]
     .iter()
-    .any(|namespace| iri.starts_with(namespace))
+    .any(|namespace| path.starts_with(namespace))
 }
 
 /// True when `iri` is reserved and OWL 2 does not itself use it for an

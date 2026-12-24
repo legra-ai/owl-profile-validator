@@ -70,7 +70,7 @@ impl AxiomBudget {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TypingFamily {
     ClassOrDatatype,
     Property,
@@ -107,6 +107,9 @@ pub(crate) fn builtin_kind(iri: &str) -> Option<EntityKind> {
     }
 }
 
+/// The first declared kind and position of each IRI of one typing family.
+type FirstDeclarations = HashMap<VocabularyIri, (EntityKind, AxiomPosition)>;
+
 /// Checks closure-wide declaration disjointness under OWL 2 Structural
 /// Specification §5.8.1. Scan the complete axiom closure, including imports.
 /// Table 5 built-in declarations participate without input rows.
@@ -117,8 +120,10 @@ pub(crate) fn builtin_kind(iri: &str) -> Option<EntityKind> {
 #[derive(Debug, Clone)]
 pub struct DeclarationDisjointness {
     budget: AxiomBudget,
-    // bounded: one entry per declared IRI and typing family.
-    declarations: HashMap<(TypingFamily, VocabularyIri), (EntityKind, AxiomPosition)>,
+    // bounded: one entry per IRI declared as a class or datatype.
+    classes_and_datatypes: FirstDeclarations,
+    // bounded: one entry per IRI declared as a property.
+    properties: FirstDeclarations,
     conflict: Option<DeclarationConflict>,
 }
 
@@ -128,7 +133,8 @@ impl DeclarationDisjointness {
     pub fn new(max_axioms: usize) -> Self {
         Self {
             budget: AxiomBudget::new(max_axioms),
-            declarations: HashMap::new(),
+            classes_and_datatypes: HashMap::new(),
+            properties: HashMap::new(),
             conflict: None,
         }
     }
@@ -150,10 +156,13 @@ impl DeclarationDisjointness {
                 builtin_kind,
             });
         }
-        let slot = (typing_family, VocabularyIri::copied(iri));
-        match self.declarations.get(&slot) {
+        let declarations = match typing_family {
+            TypingFamily::ClassOrDatatype => &mut self.classes_and_datatypes,
+            TypingFamily::Property => &mut self.properties,
+        };
+        match declarations.get(iri) {
             None => {
-                self.declarations.insert(slot, (kind, position));
+                declarations.insert(VocabularyIri::copied(iri), (kind, position));
                 None
             }
             Some(&(first_kind, first_position)) if first_kind != kind => {

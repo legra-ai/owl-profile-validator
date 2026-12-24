@@ -285,12 +285,18 @@ where
                 continue;
             };
             let finding = run.check().judge_axiom(run.profile(), scoped.axiom()).await;
+            if matches!(finding, Finding::Clean) {
+                continue;
+            }
             Self::deliver(&mut self.tally, run, targets, site, finding, sink).await?;
         }
         let Some(active) = self.tally.active() else {
             return Ok(());
         };
         let ended = self.closure.observe(active, position, scoped).await;
+        if ended.is_empty() {
+            return Ok(());
+        }
         Self::settle(&mut self.tally, &self.documents, ended, sink).await
     }
 

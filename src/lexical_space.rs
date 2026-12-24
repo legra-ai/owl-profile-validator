@@ -117,6 +117,13 @@ impl LexicalSpace {
 
     fn xsd_admits(datatype: XsdDatatype, lexical: &str) -> Result<bool, Undecided> {
         use XsdInterpretationError as E;
+        // Digits with an optional sign are valid for both types, however
+        // large the number, so there is no need to compute its value.
+        if matches!(datatype, XsdDatatype::Integer | XsdDatatype::Decimal)
+            && Self::is_signed_digits(lexical)
+        {
+            return Ok(true);
+        }
         match datatype.interpret(lexical) {
             Ok(_) => Ok(true),
             Err(
@@ -139,9 +146,17 @@ impl LexicalSpace {
         let Some((numerator, denominator)) = lexical.split_once('/') else {
             return false;
         };
-        let digits =
-            |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
-        let unsigned = numerator.strip_prefix(['+', '-']).unwrap_or(numerator);
-        digits(unsigned) && digits(denominator) && denominator.bytes().any(|byte| byte != b'0')
+        Self::is_signed_digits(numerator)
+            && Self::is_digits(denominator)
+            && denominator.bytes().any(|byte| byte != b'0')
+    }
+
+    /// `[+-]?[0-9]+`: the lexical form of `xsd:integer`.
+    fn is_signed_digits(text: &str) -> bool {
+        Self::is_digits(text.strip_prefix(['+', '-']).unwrap_or(text))
+    }
+
+    fn is_digits(text: &str) -> bool {
+        !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
     }
 }

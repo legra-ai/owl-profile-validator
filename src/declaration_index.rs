@@ -15,6 +15,7 @@ use crate::{
     operand_walk::{OperandVisitor, OperandWalk, RangeVisit},
     property_usage::{check_direct_data_properties, object_iri},
     scan::AxiomPosition,
+    term_uses::{Term, UseSite},
     vocabulary_iri::VocabularyIri,
 };
 
@@ -34,47 +35,6 @@ impl AnnotationOrdinal {
     #[must_use]
     pub const fn ordinal(self) -> u32 {
         self.0
-    }
-}
-
-/// The first occurrence of an undeclared term.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct UseSite {
-    pub(crate) position: AxiomPosition,
-    order: u32,
-    pub(crate) annotation: Option<AnnotationOrdinal>,
-}
-
-impl UseSite {
-    fn key(&self) -> (AxiomPosition, u32) {
-        (self.position, self.order)
-    }
-}
-
-const KINDS: usize = 6;
-
-fn kind_slot(kind: EntityKind) -> usize {
-    match kind {
-        EntityKind::Class => 0,
-        EntityKind::ObjectProperty => 1,
-        EntityKind::DataProperty => 2,
-        EntityKind::AnnotationProperty => 3,
-        EntityKind::NamedIndividual => 4,
-        EntityKind::Datatype => 5,
-    }
-}
-
-/// The entity kinds one term is declared as: one bit per [`kind_slot`].
-#[derive(Clone, Copy, Default)]
-struct DeclaredKinds(u8);
-
-impl DeclaredKinds {
-    const fn contains(self, slot: usize) -> bool {
-        self.0 & (1 << slot) != 0
-    }
-
-    const fn insert(&mut self, slot: usize) {
-        self.0 |= 1 << slot;
     }
 }
 
@@ -103,11 +63,8 @@ pub(crate) struct DeclarationIndex {
     remaining: usize,
     limit: usize,
     coverage: Coverage,
-    // bounded: one small entry per declared IRI of the closure vocabulary.
-    declared: HashMap<VocabularyIri, DeclaredKinds>,
-    // bounded: one entry per kind in which an IRI of the closure vocabulary is
-    // used without a declaration so far; the declaration removes it.
-    undeclared: [HashMap<VocabularyIri, UseSite>; KINDS],
+    // bounded: one entry per declared or used IRI of the closure vocabulary.
+    terms: HashMap<VocabularyIri, Term>,
 }
 
 /// The scan exhausted its visit allowance.
@@ -119,8 +76,7 @@ impl DeclarationIndex {
             remaining: max_visits,
             limit: max_visits,
             coverage,
-            declared: HashMap::new(),
-            undeclared: Default::default(),
+            terms: HashMap::new(),
         }
     }
 
@@ -157,48 +113,44 @@ impl DeclarationIndex {
         if !self.coverage.includes(entity.kind()) {
             return;
         }
-        let (slot, iri) = (kind_slot(entity.kind()), entity.iri().as_str());
-        self.undeclared[slot].remove(iri);
-        if let Some(kinds) = self.declared.get_mut(iri) {
-            kinds.insert(slot);
-            return;
+        self.term(entity.iri().as_str()).cover(entity.kind());
+    }
+
+    /// The state of a name, which is copied only when it is new.
+    fn term(&mut self, iri: &str) -> &mut Term {
+        if !self.terms.contains_key(iri) {
+            self.terms
+                .insert(VocabularyIri::copied(iri), Term::default());
         }
-        let mut kinds = DeclaredKinds::default();
-        kinds.insert(slot);
-        self.declared.insert(VocabularyIri::copied(iri), kinds);
+        self.terms.get_mut(iri).expect("inserted above")
     }
 
     /// The earliest use of a term that no declaration covers.
     pub(crate) fn first_missing(&self) -> Option<(EntityKind, VocabularyIri, UseSite)> {
-        const ORDER: [EntityKind; KINDS] = [
-            EntityKind::Class,
-            EntityKind::ObjectProperty,
-            EntityKind::DataProperty,
-            EntityKind::AnnotationProperty,
-            EntityKind::NamedIndividual,
-            EntityKind::Datatype,
-        ];
-        ORDER
-            .into_iter()
-            .flat_map(|kind| {
-                self.undeclared[kind_slot(kind)]
-                    .iter()
-                    .map(move |(iri, site)| (kind, iri, *site))
+        self.terms
+            .iter()
+            .flat_map(|(iri, term)| {
+                term.undeclared()
+                    .map(move |used| (used.kind, iri, used.site))
             })
             .min_by_key(|(_, _, site)| site.key())
             .map(|(kind, iri, site)| (kind, iri.clone(), site))
     }
 
     fn record(&mut self, kind: EntityKind, iri: &str, site: UseSite) {
-        let slot = kind_slot(kind);
-        let covered = builtin_kind(iri) == Some(kind)
-            || self
-                .declared
-                .get(iri)
-                .is_some_and(|kinds| kinds.contains(slot))
-            || self.undeclared[slot].contains_key(iri);
-        if !covered {
-            self.undeclared[slot].insert(VocabularyIri::copied(iri), site);
+        if let Some(term) = self.terms.get(iri)
+            && term.is_covered(kind)
+        {
+            return;
+        }
+        let builtin = builtin_kind(iri) == Some(kind);
+        let term = self.term(iri);
+        if builtin {
+            // OWL 2 declares its own names (§5.8.1, Table 5). Remembering
+            // that saves the catalog search at the next use.
+            term.cover(kind);
+        } else {
+            term.note(kind, site);
         }
     }
 }
