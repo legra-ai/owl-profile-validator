@@ -112,7 +112,10 @@ jobs:
           rustflags: -D warnings
       - run: cargo fmt --all -- --check
       - run: cargo test --locked --all-targets
+      - run: cargo test --locked --features cli --bins --test cli
       - run: cargo test --locked --doc
+      - run: python3 -m unittest discover -s packaging/tests -v
+      - run: node --test npm/tests/launcher.test.cjs
       - run: python3 scripts/test_grapharch_pages.py
       - run: python3 scripts/test_package.py
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
@@ -134,11 +137,93 @@ jobs:
       - run: cargo test --benches
         working-directory: benches/comparison
 
+  native:
+    # Build the command-line tool once per platform, on that platform, and run
+    # it from every package it ships in.
+    name: native ${{ matrix.target }}
+    needs: prepare
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu,  runner: ubuntu-24.04,     manylinux: "2_28" }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, manylinux: "2_28" }
+          - { target: aarch64-apple-darwin,      runner: macos-15,         manylinux: "off" }
+          - { target: x86_64-pc-windows-msvc,    runner: windows-latest,   manylinux: "off" }
+          - { target: aarch64-pc-windows-msvc,   runner: windows-11-arm,   manylinux: "off" }
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      RUSTFLAGS: ${{ contains(matrix.target, 'windows') && '-C target-feature=+crt-static' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.revision }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: v1.15.0
+          command: build
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          rust-toolchain: 1.99.1
+          args: --release --locked --strip --out dist
+      - name: Install the wheel and pack its executable
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          REVISION: ${{ needs.prepare.outputs.revision }}
+        run: |
+          python -m venv .smoke || exit $?
+          if [[ -x .smoke/bin/python ]]; then bin=.smoke/bin; suffix=; else bin=.smoke/Scripts; suffix=.exe; fi
+          "$bin/python" -m pip install --no-index --find-links dist owl-profile-validator || exit $?
+          "$bin/owl-profile-validator$suffix" --version || exit $?
+          python packaging/native_packages.py --output npm-main || exit $?
+          python packaging/native_packages.py --binary "$bin/owl-profile-validator$suffix" \
+            --target "$TARGET" --revision "$REVISION" --output native || exit $?
+      - name: Run the program from the ZIP and from npm, offline
+        run: python packaging/smoke_native.py --output native --target "${{ matrix.target }}" --main npm-main
+      - name: End-to-end tests on this platform
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          cargo +1.99.1 test --locked --features cli --bins --test cli
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary-${{ matrix.target }}
+          path: |
+            native/*.zip
+            native/*.sha256
+            native/*.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-${{ matrix.target }}
+          path: native/*.tgz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        with:
+          name: npm-main
+          path: npm-main/*.tgz
+          if-no-files-found: error
+
   publish:
     if: >-
       always() && !cancelled() && needs.prepare.outputs.release == 'true' &&
-      needs.prepare.result == 'success' && needs.test.result == 'success'
-    needs: [prepare, test]
+      needs.prepare.result == 'success' && needs.test.result == 'success' &&
+      needs.native.result == 'success'
+    needs: [prepare, test, native]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -165,6 +250,20 @@ jobs:
           target_commitish: ${{ needs.prepare.outputs.revision }}
           body_path: ${{ runner.temp }}/CHANGELOG_RELEASE.md
           draft: true
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/assets
+          pattern: binary-*
+          merge-multiple: true
+      - name: Attach the executables and the Homebrew formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          REVISION: ${{ needs.prepare.outputs.revision }}
+          ASSETS: ${{ runner.temp }}/assets
+        run: |
+          python3 packaging/homebrew_formula.py --assets "$ASSETS" --revision "$REVISION" || exit $?
+          gh release upload "v$RELEASE_VERSION" "$ASSETS"/* --clobber || exit $?
       - uses: legra-ai/github-actions/.github/actions/publish-tested-crate@770cf0e50d38c993cf825318271b73f1c2aed890
         with:
           crate: owl-profile-validator
@@ -177,3 +276,70 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: gh release edit "v$RELEASE_VERSION" --draft=false
+
+  registries:
+    # Says on the run's page which package registries are not set up yet.
+    # See packaging/README.md for what the owner has to do.
+    name: PyPI and npm status
+    needs: publish
+    if: always() && !cancelled() && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PYPI: ${{ vars.PYPI_PUBLISHING }}
+          NPM: ${{ vars.NPM_PUBLISHING }}
+        run: |
+          report() {
+            if [[ "$2" == true ]]; then
+              printf '%s: publishing\n\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            else
+              printf '::notice title=%s skipped::%s is not set up; see packaging/README.md\n' "$1" "$1"
+              printf '%s: **skipped**, not set up (packaging/README.md)\n\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          report PyPI "$PYPI"
+          report npm "$NPM"
+
+  publish-pypi:
+    needs: publish
+    if: always() && !cancelled() && needs.publish.result == 'success' && vars.PYPI_PUBLISHING == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: wheel-*
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+
+  publish-npm:
+    needs: [prepare, publish]
+    if: always() && !cancelled() && needs.publish.result == 'success' && vars.NPM_PUBLISHING == 'true'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.revision }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: npm-*
+          path: npm-release
+          merge-multiple: true
+      - run: python packaging/publish_npm.py --output npm-release

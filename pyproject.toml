@@ -1,0 +1,29 @@
+[build-system]
+requires = ["maturin==1.15.0"]
+build-backend = "maturin"
+
+[project]
+name = "owl-profile-validator"
+dynamic = ["version"]
+description = "Find out which OWL 2 profiles an ontology fits, and which statements break them"
+readme = "packaging/PYPI_README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["owl", "owl2", "ontology", "rdf", "profile", "validator"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+]
+
+[project.urls]
+Documentation = "https://legra-ai.github.io/owl-profile-validator/command-line/"
+Repository = "https://github.com/legra-ai/owl-profile-validator"
+Issues = "https://github.com/legra-ai/owl-profile-validator/issues"
+
+[tool.maturin]
+bindings = "bin"
+manifest-path = "Cargo.toml"
+features = ["cli"]
+strip = true

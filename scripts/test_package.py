@@ -54,6 +54,8 @@ def main() -> None:
         # Prove this exact archive in a fresh target directory.
         env["CARGO_TARGET_DIR"] = str(directory / "target")
         run("cargo", "test", "--locked", "--all-targets", cwd=directory / name, env=env)
+        run("cargo", "test", "--locked", "--features", "cli", "--bins", "--test", "cli",
+            cwd=directory / name, env=env)
         run("cargo", "test", "--locked", "--doc", cwd=directory / name, env=env)
 
 

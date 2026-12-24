@@ -1,0 +1,11 @@
+//! End-to-end tests of the command-line tool: they run the real binary on
+//! real files and look at what it prints and how it ends.
+
+mod exit_codes;
+mod human;
+mod imports;
+mod json;
+mod streaming;
+mod support;
+mod syntaxes;
+mod verdicts;
