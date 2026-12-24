@@ -8,7 +8,6 @@ use crate::{
     ontology_document::{ScopedAnonymous, ScopedAxiom},
     operand_walk::{OperandVisitor, OperandWalk},
     scan::{AxiomPosition, ClosureCheck},
-    shared_cell::SharedCell,
 };
 
 /// The source position of a forbidden anonymous individual in its axiom.
@@ -89,15 +88,11 @@ impl<L: Send + Sync + 'static, B: Clone + Send + Sync + 'static> ClosureCheck<Sc
         position: AxiomPosition,
         scoped: &ScopedAxiom<L, B>,
     ) -> Result<(), Self::Error> {
-        let limit = AnonymousOperandWorkLimit { limit: self.limit };
-        let remaining = SharedCell::new(self.remaining);
-        let found = find_anonymous_operand(scoped.axiom(), &|| {
-            let next = remaining.get().checked_sub(1).ok_or(limit)?;
-            remaining.set(next);
-            Ok(())
-        })
-        .await;
-        self.remaining = remaining.get();
+        let mut visits = Visits {
+            remaining: &mut self.remaining,
+            limit: AnonymousOperandWorkLimit { limit: self.limit },
+        };
+        let found = visits.find_anonymous_operand(scoped.axiom()).await;
         if let Some((node, operand)) = found.transpose()? {
             self.found = Some(AnonymousOperandViolation {
                 position,
@@ -122,84 +117,89 @@ impl<L: Send + Sync + 'static, B: Clone + Send + Sync + 'static> ClosureCheck<Sc
 
 type Found<B> = Option<Result<(B, AnonymousOperandPosition), AnonymousOperandWorkLimit>>;
 
-async fn find_anonymous_operand<L, B: Clone>(
-    axiom: &Axiom<L, B>,
-    visit: &impl Fn() -> Result<(), AnonymousOperandWorkLimit>,
-) -> Found<B> {
-    if let Err(error) = visit() {
-        return Some(Err(error));
+/// The visit allowance of the check, spent on the operands of one axiom.
+struct Visits<'c> {
+    remaining: &'c mut usize,
+    limit: AnonymousOperandWorkLimit,
+}
+
+impl Visits<'_> {
+    fn visit(&mut self) -> Result<(), AnonymousOperandWorkLimit> {
+        *self.remaining = self.remaining.checked_sub(1).ok_or(self.limit)?;
+        Ok(())
     }
-    let check = |operand: &Individual<B>, position| -> Found<B> {
-        if let Err(error) = visit() {
+
+    fn individual<B: Clone>(
+        &mut self,
+        operand: &Individual<B>,
+        position: AnonymousOperandPosition,
+    ) -> Found<B> {
+        if let Err(error) = self.visit() {
             return Some(Err(error));
         }
         match operand {
             Individual::Anonymous(node) => Some(Ok((node.clone(), position))),
             Individual::Named(_) => None,
         }
-    };
-    if !matches!(
-        axiom,
-        Axiom::SameIndividual { .. }
-            | Axiom::DifferentIndividuals { .. }
-            | Axiom::NegativeObjectPropertyAssertion { .. }
-            | Axiom::NegativeDataPropertyAssertion { .. }
-    ) {
-        let mut operands = NestedIndividuals { visit, check };
-        return OperandWalk::new(&mut operands).axiom(axiom).await;
     }
-    if let Some(found) = Cooperation::find_map(direct_assertion_individuals(axiom), |operand| {
-        check(operand, AnonymousOperandPosition::Assertion)
-    })
-    .await
-    {
-        return Some(found);
-    }
-    let ordinal = SharedCell::new(0);
-    find_annotation(axiom.annotations().as_slice(), |annotation| {
-        if let Err(error) = visit() {
+
+    async fn find_anonymous_operand<L, B: Clone>(&mut self, axiom: &Axiom<L, B>) -> Found<B> {
+        if let Err(error) = self.visit() {
             return Some(Err(error));
         }
-        let at = AnnotationOrdinal::new(ordinal.get());
-        ordinal.set(ordinal.get() + 1);
-        let AnnotationValue::AnonymousIndividual(node) = annotation.value() else {
-            return None;
-        };
-        Some(Ok((
-            node.clone(),
-            AnonymousOperandPosition::AxiomAnnotation(at),
-        )))
-    })
-    .await
+        if !matches!(
+            axiom,
+            Axiom::SameIndividual { .. }
+                | Axiom::DifferentIndividuals { .. }
+                | Axiom::NegativeObjectPropertyAssertion { .. }
+                | Axiom::NegativeDataPropertyAssertion { .. }
+        ) {
+            return OperandWalk::new(self).axiom(axiom).await;
+        }
+        if let Some(found) = Cooperation::find_map(direct_assertion_individuals(axiom), |operand| {
+            self.individual(operand, AnonymousOperandPosition::Assertion)
+        })
+        .await
+        {
+            return Some(found);
+        }
+        let mut ordinal = 0;
+        find_annotation(axiom.annotations().as_slice(), |annotation| {
+            if let Err(error) = self.visit() {
+                return Some(Err(error));
+            }
+            let at = AnnotationOrdinal::new(ordinal);
+            ordinal += 1;
+            let AnnotationValue::AnonymousIndividual(node) = annotation.value() else {
+                return None;
+            };
+            Some(Ok((
+                node.clone(),
+                AnonymousOperandPosition::AxiomAnnotation(at),
+            )))
+        })
+        .await
+    }
 }
 
 /// Charges every nested class expression and checks the individuals of
 /// `ObjectOneOf` and `ObjectHasValue`.
-struct NestedIndividuals<'v, V, C> {
-    visit: &'v V,
-    check: C,
-}
-
-impl<'a, L: 'a, B: Clone + 'a, V, C> OperandVisitor<'a, L, B> for NestedIndividuals<'_, V, C>
-where
-    V: Fn() -> Result<(), AnonymousOperandWorkLimit>,
-    C: Fn(&'a Individual<B>, AnonymousOperandPosition) -> Found<B>,
-{
+impl<'a, L: 'a, B: Clone + 'a> OperandVisitor<'a, L, B> for Visits<'_> {
     type Found = Result<(B, AnonymousOperandPosition), AnonymousOperandWorkLimit>;
 
     fn class(&mut self, expression: &'a ClassExpression<L, B>) -> Found<B> {
-        if let Err(error) = (self.visit)() {
+        if let Err(error) = self.visit() {
             return Some(Err(error));
         }
         match expression {
             ClassExpression::ObjectHasValue { individual, .. } => {
-                (self.check)(individual, AnonymousOperandPosition::ObjectHasValue)
+                self.individual(individual, AnonymousOperandPosition::ObjectHasValue)
             }
             _ => None,
         }
     }
 
     fn one_of_member(&mut self, member: &'a Individual<B>) -> Found<B> {
-        (self.check)(member, AnonymousOperandPosition::ObjectOneOf)
+        self.individual(member, AnonymousOperandPosition::ObjectOneOf)
     }
 }

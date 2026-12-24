@@ -6,6 +6,7 @@ use owl_structural_model::{
 };
 
 use crate::{
+    reserved_vocabulary::is_reserved,
     scan::{AxiomPosition, ClosureCheck},
     vocabulary_iri::VocabularyIri,
 };
@@ -93,6 +94,10 @@ pub(crate) fn builtin_kind(iri: &str) -> Option<EntityKind> {
             .find(|term| term.as_str() == iri)
     }
 
+    // Every catalog entry is a reserved name; most names of a closure are not.
+    if !is_reserved(iri) {
+        return None;
+    }
     if let Some(builtin) = find::<BuiltInEntity>(iri) {
         Some(builtin.entity_kind())
     } else if find::<OwlDatatype>(iri).is_some() {
@@ -187,5 +192,30 @@ impl<L: Send + Sync, B: Send + Sync> ClosureCheck<Axiom<L, B>> for DeclarationDi
 
     async fn finish(self) -> Result<Option<Self::Violation>, Self::Error> {
         Ok(self.conflict)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `builtin_kind` rejects a name outside the reserved namespaces before
+    /// it searches the catalogs, so no catalog may hold such a name.
+    #[test]
+    fn every_builtin_name_is_in_a_reserved_namespace() {
+        fn names<T: VocabularyTerm + Copy>() -> Vec<&'static str> {
+            T::catalog().iter().map(|term| term.as_str()).collect()
+        }
+        let all = [
+            names::<BuiltInEntity>(),
+            names::<OwlDatatype>(),
+            names::<ReservedAnnotationProperty>(),
+        ]
+        .concat();
+        assert!(!all.is_empty());
+        for name in all {
+            assert!(is_reserved(name), "{name}");
+            assert!(builtin_kind(name).is_some(), "{name}");
+        }
     }
 }

@@ -12,7 +12,7 @@ use owl_structural_model::{
     AnnotationValue, Axiom, ClassExpression, DataRange, EntityKind, FacetRestriction, Individual,
 };
 
-use crate::{cooperative::Cooperation, property_usage::object_iri};
+use crate::{cooperative::Cooperation, cursor_stack::CursorStack, property_usage::object_iri};
 
 /// What a visitor decides about one data range node.
 pub(crate) enum RangeVisit<V> {
@@ -70,7 +70,7 @@ enum Cursor<'a, L, B> {
 /// operands.
 pub(crate) struct OperandWalk<'a, 'v, L, B, V> {
     visitor: &'v mut V,
-    cursors: Vec<Cursor<'a, L, B>>,
+    cursors: CursorStack<Cursor<'a, L, B>>,
     cooperation: Cooperation,
 }
 
@@ -78,7 +78,7 @@ impl<'a, 'v, L: 'a, B: 'a, V: OperandVisitor<'a, L, B>> OperandWalk<'a, 'v, L, B
     pub(crate) fn new(visitor: &'v mut V) -> Self {
         Self {
             visitor,
-            cursors: Vec::new(),
+            cursors: CursorStack::new(),
             cooperation: Cooperation::new(),
         }
     }

@@ -10,7 +10,7 @@ pub enum OntologyIriPosition {
     Version,
 }
 
-fn is_reserved(iri: &str) -> bool {
+pub(crate) fn is_reserved(iri: &str) -> bool {
     [
         "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
         "http://www.w3.org/2000/01/rdf-schema#",

@@ -121,6 +121,7 @@ pub use el::{
 mod rl;
 pub use rl::{RlClassCondition, RlClassPosition, RlClassViolation, check_rl_class_positions};
 
+mod cursor_stack;
 mod data_range;
 pub use data_range::{
     AxiomDataRangeViolation, DataRangeCondition, DataRangeViolation, check_axiom_data_ranges,
@@ -197,10 +198,8 @@ pub use declaration_index::AnnotationOrdinal;
 mod first_occurrence;
 
 mod cooperative;
-mod operand_closures;
 mod operand_walk;
 mod scan;
-mod shared_cell;
 pub use scan::{AxiomPosition, ClosureCheck, ScanError};
 
 mod vocabulary_iri;

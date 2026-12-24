@@ -6,6 +6,7 @@ use owl_structural_model::{
 };
 
 use crate::cooperative::Cooperation;
+use crate::cursor_stack::CursorStack;
 
 /// A failed rule in the OWL 2 EL class-expression grammar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +64,7 @@ async fn check_expression<'a, L, B>(
     roots: &'a [ClassExpression<L, B>],
 ) -> Option<ElClassViolation<'a, L, B>> {
     let mut cooperation = Cooperation::new();
-    let mut stack = vec![roots.iter()];
+    let mut stack = CursorStack::of(roots.iter());
     while let Some(cursor) = stack.last_mut() {
         let Some(expression) = cursor.next() else {
             stack.pop();

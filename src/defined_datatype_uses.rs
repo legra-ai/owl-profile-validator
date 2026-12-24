@@ -1,13 +1,13 @@
-use owl_structural_model::{Axiom, ClassExpression, DataRange, OwlLiteral};
+use std::convert::Infallible;
+
+use owl_structural_model::{Axiom, DataRange, OwlLiteral};
 
 use crate::{
     DatatypeDefinitionLimit,
-    first_occurrence::{FirstOccurrences, Occurrence, OccurrenceCounter},
+    first_occurrence::{FirstOccurrences, OccurrenceCounter},
     literal::{check_annotation_literals, owl_literal_datatype},
-    operand_closures::OperandClosures,
-    operand_walk::OperandWalk,
+    operand_walk::{OperandVisitor, OperandWalk, RangeVisit},
     scan::{AxiomPosition, ClosureCheck},
-    shared_cell::SharedRefCell,
     vocabulary_iri::VocabularyIri,
 };
 
@@ -57,9 +57,40 @@ impl DefinedDatatypeUses {
             uses: FirstOccurrences::default(),
         }
     }
+}
 
-    fn note(&mut self, datatype: &str, occurrence: Occurrence, operand: DefinedDatatypeOperand) {
-        self.uses.record(datatype, occurrence, operand);
+/// Notes the restricted datatypes and literal datatypes of one axiom.
+struct AxiomUses<'c> {
+    uses: &'c mut FirstOccurrences<DefinedDatatypeOperand>,
+    counter: OccurrenceCounter,
+}
+
+impl AxiomUses<'_> {
+    fn note(&mut self, datatype: &str, operand: DefinedDatatypeOperand) {
+        self.uses.record(datatype, self.counter.next(), operand);
+    }
+
+    fn note_literal(&mut self, literal: &OwlLiteral) {
+        self.note(
+            owl_literal_datatype(literal),
+            DefinedDatatypeOperand::Literal,
+        );
+    }
+}
+
+impl<'a, B: 'a> OperandVisitor<'a, OwlLiteral, B> for AxiomUses<'_> {
+    type Found = Infallible;
+
+    fn range(&mut self, range: &'a DataRange) -> RangeVisit<Self::Found> {
+        if let DataRange::DatatypeRestriction { datatype, .. } = range {
+            self.note(datatype.as_str(), DefinedDatatypeOperand::Restriction);
+        }
+        RangeVisit::Descend
+    }
+
+    fn literal(&mut self, literal: &'a OwlLiteral) -> Option<Self::Found> {
+        self.note_literal(literal);
+        None
     }
 }
 
@@ -76,37 +107,19 @@ impl<B: Send + Sync + 'static> ClosureCheck<Axiom<OwlLiteral, B>> for DefinedDat
             return Err(DatatypeDefinitionLimit { limit: self.limit });
         }
         self.seen += 1;
-        let counter = OccurrenceCounter::new(position);
+        let mut counter = OccurrenceCounter::new(position);
         if let Axiom::DatatypeDefinition { datatype, .. } = axiom {
             self.definitions
                 .record(datatype.as_str(), counter.next(), ());
         }
-        let state = SharedRefCell::new(self);
-        let note = |datatype: &str, operand| {
-            state.borrow_mut().note(datatype, counter.next(), operand);
-            None::<()>
+        let mut uses = AxiomUses {
+            uses: &mut self.uses,
+            counter,
         };
-        let note_literal = |literal: &OwlLiteral| {
-            note(
-                owl_literal_datatype(literal),
-                DefinedDatatypeOperand::Literal,
-            )
-        };
-        let note_restriction = |range: &DataRange| match range {
-            DataRange::DatatypeRestriction { datatype, .. } => {
-                note(datatype.as_str(), DefinedDatatypeOperand::Restriction)
-            }
-            _ => None,
-        };
-        OperandWalk::new(&mut OperandClosures::new(
-            |_: &ClassExpression<OwlLiteral, B>| None,
-            note_restriction,
-            note_literal,
-        ))
-        .axiom(axiom)
-        .await;
+        OperandWalk::new(&mut uses).axiom(axiom).await;
         check_annotation_literals(axiom.annotations().as_slice(), |_, literal| {
-            note_literal(literal)
+            uses.note_literal(literal);
+            None::<Infallible>
         })
         .await;
         Ok(())

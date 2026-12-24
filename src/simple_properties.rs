@@ -1,17 +1,14 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, convert::Infallible};
 
 use owl_structural_model::{
-    Axiom, BuiltInEntity, ClassExpression, DataRange, ObjectPropertyExpression,
-    SubObjectPropertyExpression,
+    Axiom, BuiltInEntity, ClassExpression, ObjectPropertyExpression, SubObjectPropertyExpression,
 };
 
 use crate::{
     first_occurrence::{Occurrence, OccurrenceCounter},
-    operand_closures::OperandClosures,
-    operand_walk::OperandWalk,
+    operand_walk::{OperandVisitor, OperandWalk},
     property_hierarchy::{PropertyHierarchy, PropertyHierarchyWorkLimit, PropertyNode, WorkBudget},
     scan::{AxiomPosition, ClosureCheck},
-    shared_cell::SharedRefCell,
 };
 
 /// A position where OWL 2 DL §11.1 admits only simple object properties.
@@ -145,13 +142,11 @@ impl<L: Send + Sync + 'static, B: Send + Sync + 'static> ClosureCheck<Axiom<L, B
             let node = self.hierarchy.vocabulary.intern(property);
             self.mark_composite(node);
         }
-        let counter = OccurrenceCounter::new(position);
-        let state = SharedRefCell::new(self);
-        restricted_operands(axiom, &|property, restricted| {
-            state
-                .borrow_mut()
-                .restrict(counter.next(), property, restricted);
-        })
+        RestrictedOperands {
+            check: self,
+            counter: OccurrenceCounter::new(position),
+        }
+        .axiom(axiom)
         .await;
         Ok(())
     }
@@ -191,67 +186,70 @@ fn is_top_or_bottom(property: &ObjectPropertyExpression) -> bool {
     .any(|builtin| builtin.as_str() == iri.as_str())
 }
 
-/// Every property expression of `axiom` in a position restricted to simple
-/// properties.
-async fn restricted_operands<L, B>(
-    axiom: &Axiom<L, B>,
-    note: &impl Fn(&ObjectPropertyExpression, SimplePropertyPosition),
-) {
-    use SimplePropertyPosition as Position;
-    let (properties, position) = match axiom {
-        Axiom::FunctionalObjectProperty { property, .. } => (
-            std::slice::from_ref(property),
-            Position::FunctionalObjectProperty,
-        ),
-        Axiom::InverseFunctionalObjectProperty { property, .. } => (
-            std::slice::from_ref(property),
-            Position::InverseFunctionalObjectProperty,
-        ),
-        Axiom::IrreflexiveObjectProperty { property, .. } => (
-            std::slice::from_ref(property),
-            Position::IrreflexiveObjectProperty,
-        ),
-        Axiom::AsymmetricObjectProperty { property, .. } => (
-            std::slice::from_ref(property),
-            Position::AsymmetricObjectProperty,
-        ),
-        Axiom::DisjointObjectProperties { properties, .. } => {
-            (properties.as_slice(), Position::DisjointObjectProperties)
+/// Notes every property expression of one axiom in a position restricted to
+/// simple properties.
+struct RestrictedOperands<'c> {
+    check: &'c mut SimpleObjectProperties,
+    counter: OccurrenceCounter,
+}
+
+impl RestrictedOperands<'_> {
+    fn note(&mut self, property: &ObjectPropertyExpression, position: SimplePropertyPosition) {
+        self.check.restrict(self.counter.next(), property, position);
+    }
+
+    async fn axiom<L, B>(&mut self, axiom: &Axiom<L, B>) {
+        use SimplePropertyPosition as Position;
+        let (properties, position) = match axiom {
+            Axiom::FunctionalObjectProperty { property, .. } => (
+                std::slice::from_ref(property),
+                Position::FunctionalObjectProperty,
+            ),
+            Axiom::InverseFunctionalObjectProperty { property, .. } => (
+                std::slice::from_ref(property),
+                Position::InverseFunctionalObjectProperty,
+            ),
+            Axiom::IrreflexiveObjectProperty { property, .. } => (
+                std::slice::from_ref(property),
+                Position::IrreflexiveObjectProperty,
+            ),
+            Axiom::AsymmetricObjectProperty { property, .. } => (
+                std::slice::from_ref(property),
+                Position::AsymmetricObjectProperty,
+            ),
+            Axiom::DisjointObjectProperties { properties, .. } => {
+                (properties.as_slice(), Position::DisjointObjectProperties)
+            }
+            _ => {
+                OperandWalk::new(self).axiom(axiom).await;
+                return;
+            }
+        };
+        for property in properties {
+            self.note(property, position);
         }
-        _ => {
-            OperandWalk::new(&mut OperandClosures::new(
-                |class: &ClassExpression<L, B>| restricted_class_operand(class, note),
-                |_: &DataRange<L>| None::<()>,
-                |_: &L| None,
-            ))
-            .axiom(axiom)
-            .await;
-            return;
-        }
-    };
-    for property in properties {
-        note(property, position);
     }
 }
 
-fn restricted_class_operand<L, B>(
-    class: &ClassExpression<L, B>,
-    note: &impl Fn(&ObjectPropertyExpression, SimplePropertyPosition),
-) -> Option<()> {
-    use SimplePropertyPosition as Position;
-    let (property, position) = match class {
-        ClassExpression::ObjectMinCardinality { property, .. } => {
-            (property, Position::ObjectMinCardinality)
-        }
-        ClassExpression::ObjectMaxCardinality { property, .. } => {
-            (property, Position::ObjectMaxCardinality)
-        }
-        ClassExpression::ObjectExactCardinality { property, .. } => {
-            (property, Position::ObjectExactCardinality)
-        }
-        ClassExpression::ObjectHasSelf { property } => (property, Position::ObjectHasSelf),
-        _ => return None,
-    };
-    note(property, position);
-    None
+impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for RestrictedOperands<'_> {
+    type Found = Infallible;
+
+    fn class(&mut self, class: &'a ClassExpression<L, B>) -> Option<Self::Found> {
+        use SimplePropertyPosition as Position;
+        let (property, position) = match class {
+            ClassExpression::ObjectMinCardinality { property, .. } => {
+                (property, Position::ObjectMinCardinality)
+            }
+            ClassExpression::ObjectMaxCardinality { property, .. } => {
+                (property, Position::ObjectMaxCardinality)
+            }
+            ClassExpression::ObjectExactCardinality { property, .. } => {
+                (property, Position::ObjectExactCardinality)
+            }
+            ClassExpression::ObjectHasSelf { property } => (property, Position::ObjectHasSelf),
+            _ => return None,
+        };
+        self.note(property, position);
+        None
+    }
 }

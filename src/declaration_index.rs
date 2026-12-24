@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 
-use owl_structural_model::{AnnotationValue, Axiom, ClassExpression, DataRange, EntityKind};
+use owl_structural_model::{
+    AnnotationValue, Axiom, ClassExpression, DataRange, Entity, EntityKind,
+};
 
 use crate::{
     cooperative::Cooperation,
@@ -13,7 +15,6 @@ use crate::{
     operand_walk::{OperandVisitor, OperandWalk, RangeVisit},
     property_usage::{check_direct_data_properties, object_iri},
     scan::AxiomPosition,
-    shared_cell::{SharedCell, SharedRefCell},
     vocabulary_iri::VocabularyIri,
 };
 
@@ -63,49 +64,73 @@ fn kind_slot(kind: EntityKind) -> usize {
     }
 }
 
-#[derive(Default)]
-struct TermState {
-    declared: [bool; KINDS],
-    first_use: [Option<UseSite>; KINDS],
+/// The entity kinds one term is declared as: one bit per [`kind_slot`].
+#[derive(Clone, Copy, Default)]
+struct DeclaredKinds(u8);
+
+impl DeclaredKinds {
+    const fn contains(self, slot: usize) -> bool {
+        self.0 & (1 << slot) != 0
+    }
+
+    const fn insert(&mut self, slot: usize) {
+        self.0 |= 1 << slot;
+    }
 }
 
-/// Caller-supplied visit allowance of a declaration coverage scan.
-struct Visits {
-    remaining: SharedCell<usize>,
+/// Which declarations and uses an index covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Coverage {
+    /// Annotation properties only.
+    AnnotationProperties,
+    /// Every kind that §5.8.1 requires a declaration for: all but named
+    /// individuals.
+    Entities,
 }
 
-impl Visits {
-    fn visit(&self) -> Result<(), ()> {
-        let next = self.remaining.get().checked_sub(1).ok_or(())?;
-        self.remaining.set(next);
-        Ok(())
+impl Coverage {
+    const fn includes(self, kind: EntityKind) -> bool {
+        match self {
+            Self::AnnotationProperties => matches!(kind, EntityKind::AnnotationProperty),
+            Self::Entities => !matches!(kind, EntityKind::NamedIndividual),
+        }
     }
 }
 
 /// Declared terms and the first use of every term not yet declared.
 pub(crate) struct DeclarationIndex {
-    visits: Visits,
+    /// What is left of the caller's visit allowance.
+    remaining: usize,
     limit: usize,
-    // bounded: one entry per declared or used IRI of the closure vocabulary.
-    terms: HashMap<VocabularyIri, TermState>,
+    coverage: Coverage,
+    // bounded: one small entry per declared IRI of the closure vocabulary.
+    declared: HashMap<VocabularyIri, DeclaredKinds>,
+    // bounded: one entry per kind in which an IRI of the closure vocabulary is
+    // used without a declaration so far; the declaration removes it.
+    undeclared: [HashMap<VocabularyIri, UseSite>; KINDS],
 }
 
 /// The scan exhausted its visit allowance.
 pub(crate) struct Exhausted;
 
 impl DeclarationIndex {
-    pub(crate) fn new(max_visits: usize) -> Self {
+    pub(crate) fn new(max_visits: usize, coverage: Coverage) -> Self {
         Self {
-            visits: Visits {
-                remaining: SharedCell::new(max_visits),
-            },
+            remaining: max_visits,
             limit: max_visits,
-            terms: HashMap::new(),
+            coverage,
+            declared: HashMap::new(),
+            undeclared: Default::default(),
         }
     }
 
     pub(crate) fn limit(&self) -> usize {
         self.limit
+    }
+
+    fn visit(&mut self) -> Result<(), Exhausted> {
+        self.remaining = self.remaining.checked_sub(1).ok_or(Exhausted)?;
+        Ok(())
     }
 
     /// Index one axiom. Without a literal accessor only annotation
@@ -116,22 +141,31 @@ impl DeclarationIndex {
         axiom: &Axiom<L, B>,
         literal_datatype: Option<&(dyn Fn(&L) -> &str + Sync)>,
     ) -> Result<(), Exhausted> {
-        self.visits.visit().map_err(|()| Exhausted)?;
+        self.visit()?;
         if let Axiom::Declaration { entity, .. } = axiom {
-            let state = self
-                .terms
-                .entry(VocabularyIri::copied(entity.iri().as_str()))
-                .or_default();
-            let slot = kind_slot(entity.kind());
-            state.declared[slot] = true;
-            state.first_use[slot] = None;
+            self.declare(entity);
         }
-        let uses = Uses {
-            index: SharedRefCell::new(self),
+        let mut uses = Uses {
+            index: self,
             position,
-            order: SharedCell::new(0),
+            order: 0,
         };
         uses.axiom(axiom, literal_datatype).await
+    }
+
+    fn declare(&mut self, entity: &Entity) {
+        if !self.coverage.includes(entity.kind()) {
+            return;
+        }
+        let (slot, iri) = (kind_slot(entity.kind()), entity.iri().as_str());
+        self.undeclared[slot].remove(iri);
+        if let Some(kinds) = self.declared.get_mut(iri) {
+            kinds.insert(slot);
+            return;
+        }
+        let mut kinds = DeclaredKinds::default();
+        kinds.insert(slot);
+        self.declared.insert(VocabularyIri::copied(iri), kinds);
     }
 
     /// The earliest use of a term that no declaration covers.
@@ -144,69 +178,65 @@ impl DeclarationIndex {
             EntityKind::NamedIndividual,
             EntityKind::Datatype,
         ];
-        self.terms
-            .iter()
-            .flat_map(|(iri, state)| {
-                ORDER.into_iter().filter_map(move |kind| {
-                    let slot = kind_slot(kind);
-                    let site = state.first_use[slot].filter(|_| !state.declared[slot])?;
-                    Some((kind, iri, site))
-                })
+        ORDER
+            .into_iter()
+            .flat_map(|kind| {
+                self.undeclared[kind_slot(kind)]
+                    .iter()
+                    .map(move |(iri, site)| (kind, iri, *site))
             })
             .min_by_key(|(_, _, site)| site.key())
             .map(|(kind, iri, site)| (kind, iri.clone(), site))
     }
 
     fn record(&mut self, kind: EntityKind, iri: &str, site: UseSite) {
-        if builtin_kind(iri) == Some(kind) {
-            return;
-        }
         let slot = kind_slot(kind);
-        if let Some(state) = self.terms.get_mut(iri) {
-            if !state.declared[slot] && state.first_use[slot].is_none() {
-                state.first_use[slot] = Some(site);
-            }
-            return;
+        let covered = builtin_kind(iri) == Some(kind)
+            || self
+                .declared
+                .get(iri)
+                .is_some_and(|kinds| kinds.contains(slot))
+            || self.undeclared[slot].contains_key(iri);
+        if !covered {
+            self.undeclared[slot].insert(VocabularyIri::copied(iri), site);
         }
-        let mut state = TermState::default();
-        state.first_use[slot] = Some(site);
-        self.terms.insert(VocabularyIri::copied(iri), state);
     }
 }
 
 /// The term uses of one axiom, recorded in traversal order.
 struct Uses<'i> {
-    index: SharedRefCell<&'i mut DeclarationIndex>,
+    index: &'i mut DeclarationIndex,
     position: AxiomPosition,
-    order: SharedCell<u32>,
+    order: u32,
 }
 
 impl Uses<'_> {
-    fn visit(&self) -> Option<Exhausted> {
-        self.index.borrow().visits.visit().err().map(|()| Exhausted)
+    fn visit(&mut self) -> Option<Exhausted> {
+        self.index.visit().err()
     }
 
-    fn note(&self, kind: EntityKind, iri: &str, annotation: Option<AnnotationOrdinal>) {
-        let order = self.order.get();
-        self.order.set(order + 1);
+    fn note(&mut self, kind: EntityKind, iri: &str, annotation: Option<AnnotationOrdinal>) {
+        let order = self.order;
+        self.order += 1;
         let site = UseSite {
             position: self.position,
             order,
             annotation,
         };
-        self.index.borrow_mut().record(kind, iri, site);
+        self.index.record(kind, iri, site);
     }
 
     /// Note an operand use after charging one visit.
-    fn operand(&self, kind: EntityKind, iri: &str) -> Option<Exhausted> {
-        self.visit().or_else(|| {
+    fn operand(&mut self, kind: EntityKind, iri: &str) -> Option<Exhausted> {
+        let exhausted = self.visit();
+        if exhausted.is_none() {
             self.note(kind, iri, None);
-            None
-        })
+        }
+        exhausted
     }
 
     async fn axiom<L, B>(
-        &self,
+        &mut self,
         axiom: &Axiom<L, B>,
         literal_datatype: Option<&(dyn Fn(&L) -> &str + Sync)>,
     ) -> Result<(), Exhausted> {
@@ -232,22 +262,23 @@ impl Uses<'_> {
         {
             return Err(exhausted);
         }
-        let ordinal = SharedCell::new(0);
+        let mut ordinal = 0;
         match find_annotation(axiom.annotations().as_slice(), |annotation| {
             if let Some(exhausted) = self.visit() {
                 return Some(exhausted);
             }
-            let at = Some(AnnotationOrdinal(ordinal.get()));
-            ordinal.set(ordinal.get() + 1);
+            let at = Some(AnnotationOrdinal(ordinal));
+            ordinal += 1;
             self.note(annotation_property, annotation.property().as_str(), at);
             let literal_datatype = literal_datatype?;
             let AnnotationValue::Literal(literal) = annotation.value() else {
                 return None;
             };
-            self.visit().or_else(|| {
+            let exhausted = self.visit();
+            if exhausted.is_none() {
                 self.note(EntityKind::Datatype, literal_datatype(literal), at);
-                None
-            })
+            }
+            exhausted
         })
         .await
         {
@@ -257,7 +288,7 @@ impl Uses<'_> {
     }
 
     async fn logical_operands<L, B>(
-        &self,
+        &mut self,
         axiom: &Axiom<L, B>,
         literal_datatype: &(dyn Fn(&L) -> &str + Sync),
     ) -> Option<Exhausted> {
@@ -296,7 +327,7 @@ impl Uses<'_> {
 
 /// Notes the terms used by the nested operands of one axiom.
 struct OperandUses<'u, 'i, 'd, L> {
-    uses: &'u Uses<'i>,
+    uses: &'u mut Uses<'i>,
     literal_datatype: &'d (dyn Fn(&L) -> &str + Sync),
 }
 
@@ -304,12 +335,13 @@ impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for OperandUses<'_, '_, '_, L> {
     type Found = Exhausted;
 
     fn class(&mut self, class: &'a ClassExpression<L, B>) -> Option<Exhausted> {
-        self.uses.visit().or_else(|| {
-            if let ClassExpression::Named(iri) = class {
-                self.uses.note(EntityKind::Class, iri.as_str(), None);
-            }
-            None
-        })
+        let exhausted = self.uses.visit();
+        if exhausted.is_none()
+            && let ClassExpression::Named(iri) = class
+        {
+            self.uses.note(EntityKind::Class, iri.as_str(), None);
+        }
+        exhausted
     }
 
     fn class_property(&mut self, kind: EntityKind, iri: &'a str) -> Option<Exhausted> {

@@ -3,6 +3,7 @@
 use owl_structural_model::{Axiom, BlankNodeId, ClassExpression, ClassExpressionKind, OwlLiteral};
 
 use crate::cooperative::Cooperation;
+use crate::cursor_stack::CursorStack;
 
 /// The class grammar required at the offending position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +102,7 @@ async fn check_superclass<'a, L, B>(
 ) -> Option<QlClassViolation<'a, L, B>> {
     // Each open intersection needs one cursor regardless of its width.
     let mut cooperation = Cooperation::new();
-    let mut stack = vec![std::slice::from_ref(class).iter()];
+    let mut stack = CursorStack::of(std::slice::from_ref(class).iter());
     while let Some(cursor) = stack.last_mut() {
         let Some(class) = cursor.next() else {
             stack.pop();
