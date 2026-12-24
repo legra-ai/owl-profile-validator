@@ -34,16 +34,16 @@ Below the table it lists the statements that break each rule, with the file,
 the reason in one sentence and a link to the standard. It reads Turtle,
 RDF/XML, JSON-LD, OWL functional syntax and OWL/XML, and finds imported
 ontologies on your computer. No programming needed:
-[Use it from the command line](docs/command-line.md) ·
-[Install](docs/install.md) ·
-[Exit codes and CI](docs/exit-codes.md) ·
-[JSON output](docs/json-output.md)
+[Use it from the command line](https://legra-ai.github.io/owl-profile-validator/command-line/) ·
+[Install](https://legra-ai.github.io/owl-profile-validator/command-line/install/) ·
+[Exit codes and CI](https://legra-ai.github.io/owl-profile-validator/command-line/exit-codes/) ·
+[JSON output](https://legra-ai.github.io/owl-profile-validator/command-line/json/)
 
 ## Where to start
 
 | If you want to… | Read |
 | --- | --- |
-| Check an ontology file without programming | [Use it from the command line](docs/command-line.md) |
+| Check an ontology file without programming | [Use it from the command line](https://legra-ai.github.io/owl-profile-validator/command-line/) |
 | Understand the terms (ontology, axiom, profile, imports closure) | [OWL concepts in plain language](docs/concepts.md) |
 | Ask "is this ontology in EL, QL or RL?" from Rust | [Getting started](docs/getting-started.md) — one type, `MembershipScan`, runs every check and returns the verdict |
 | See what is checked, and run a single check yourself | [The checks](docs/checks/README.md) |
