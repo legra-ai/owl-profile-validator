@@ -4,18 +4,14 @@
 
 use std::collections::HashSet;
 
-use owl_structural_model::{
-    AnnotationValue, Axiom, ClassExpression, DataRange, EntityKind, OwlLiteral,
-};
+use owl_structural_model::{AnnotationValue, Axiom, DataRange, EntityKind, OwlLiteral};
 
 use crate::{
     LexicalSpace,
     first_occurrence::{FirstOccurrences, OccurrenceCounter},
     literal::{find_annotation, owl_literal_datatype},
-    operand_closures::OperandClosures,
-    operand_walk::OperandWalk,
+    operand_walk::{OperandVisitor, OperandWalk, RangeVisit},
     scan::{AxiomPosition, ClosureCheck},
-    shared_cell::SharedRefCell,
     vocabulary_iri::VocabularyIri,
 };
 
@@ -99,7 +95,7 @@ impl DatatypeAdmission {
     fn note(
         &mut self,
         datatype: &str,
-        counter: &OccurrenceCounter,
+        counter: &mut OccurrenceCounter,
     ) -> Result<(), DatatypeAdmissionWorkLimit> {
         self.visit()?;
         let occurrence = counter.next();
@@ -107,6 +103,37 @@ impl DatatypeAdmission {
             self.occurrences.record(datatype, occurrence, ());
         }
         Ok(())
+    }
+}
+
+/// Notes the datatypes occurring in one axiom.
+struct AxiomDatatypes<'c> {
+    check: &'c mut DatatypeAdmission,
+    counter: OccurrenceCounter,
+}
+
+impl AxiomDatatypes<'_> {
+    fn note(&mut self, datatype: &str) -> Option<DatatypeAdmissionWorkLimit> {
+        self.check.note(datatype, &mut self.counter).err()
+    }
+}
+
+impl<'a, B: 'a> OperandVisitor<'a, OwlLiteral, B> for AxiomDatatypes<'_> {
+    type Found = DatatypeAdmissionWorkLimit;
+
+    fn range(&mut self, range: &'a DataRange) -> RangeVisit<Self::Found> {
+        match range {
+            DataRange::Datatype(iri)
+            | DataRange::NaryDatatype { datatype: iri, .. }
+            | DataRange::DatatypeRestriction { datatype: iri, .. } => self
+                .note(iri.as_str())
+                .map_or(RangeVisit::Descend, RangeVisit::Reject),
+            _ => RangeVisit::Descend,
+        }
+    }
+
+    fn literal(&mut self, literal: &'a OwlLiteral) -> Option<Self::Found> {
+        self.note(owl_literal_datatype(literal))
     }
 }
 
@@ -124,34 +151,23 @@ impl<B: Send + Sync + 'static> ClosureCheck<Axiom<OwlLiteral, B>> for DatatypeAd
             self.defined
                 .insert(VocabularyIri::copied(datatype.as_str()));
         }
-        let counter = OccurrenceCounter::new(position);
-        let state = SharedRefCell::new(self);
-        let note = |datatype: &str| state.borrow_mut().note(datatype, &counter).err();
+        let mut datatypes = AxiomDatatypes {
+            check: self,
+            counter: OccurrenceCounter::new(position),
+        };
         if let Axiom::Declaration { entity, .. } = axiom
             && entity.kind() == EntityKind::Datatype
-            && let Some(limit) = note(entity.iri().as_str())
+            && let Some(limit) = datatypes.note(entity.iri().as_str())
         {
             return Err(limit);
         }
-        let note_literal = |literal: &OwlLiteral| note(owl_literal_datatype(literal));
-        let note_range = |range: &DataRange| match range {
-            DataRange::Datatype(iri)
-            | DataRange::NaryDatatype { datatype: iri, .. }
-            | DataRange::DatatypeRestriction { datatype: iri, .. } => note(iri.as_str()),
-            _ => None,
-        };
-        let mut operands = OperandClosures::new(
-            |_: &ClassExpression<OwlLiteral, B>| None,
-            note_range,
-            note_literal,
-        );
-        if let Some(limit) = OperandWalk::new(&mut operands).axiom(axiom).await {
+        if let Some(limit) = OperandWalk::new(&mut datatypes).axiom(axiom).await {
             return Err(limit);
         }
         let found = find_annotation(
             axiom.annotations().as_slice(),
             |annotation| match annotation.value() {
-                AnnotationValue::Literal(literal) => note(owl_literal_datatype(literal)),
+                AnnotationValue::Literal(literal) => datatypes.note(owl_literal_datatype(literal)),
                 _ => None,
             },
         )

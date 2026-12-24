@@ -2,6 +2,7 @@ use owl_structural_model::{
     Annotation, AnnotationValue, Axiom, BlankNodeId, DataRange, OwlLiteral,
 };
 
+use crate::cursor_stack::CursorStack;
 use crate::{
     Profile,
     cooperative::Cooperation,
@@ -93,7 +94,7 @@ pub async fn check_ontology_annotation_literal_datatypes<B>(
 
 pub(crate) async fn check_annotation_literals<'a, B, V>(
     annotations: &'a [Annotation<OwlLiteral, B>],
-    check: impl Fn(&'a Annotation<OwlLiteral, B>, &'a OwlLiteral) -> Option<V>,
+    mut check: impl FnMut(&'a Annotation<OwlLiteral, B>, &'a OwlLiteral) -> Option<V>,
 ) -> Option<V> {
     find_annotation(annotations, |annotation| match annotation.value() {
         AnnotationValue::Literal(literal) => check(annotation, literal),
@@ -108,8 +109,11 @@ pub(crate) async fn find_annotation<'a, L, B, V>(
     annotations: &'a [Annotation<L, B>],
     mut check: impl FnMut(&'a Annotation<L, B>) -> Option<V>,
 ) -> Option<V> {
+    if annotations.is_empty() {
+        return None;
+    }
     let mut cooperation = Cooperation::new();
-    let mut cursors = vec![annotations.iter()];
+    let mut cursors = CursorStack::of(annotations.iter());
     while let Some(cursor) = cursors.last_mut() {
         let Some(annotation) = cursor.next() else {
             cursors.pop();

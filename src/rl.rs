@@ -3,6 +3,7 @@
 use owl_structural_model::{Axiom, BlankNodeId, ClassExpression, ClassExpressionKind, OwlLiteral};
 
 use crate::cooperative::Cooperation;
+use crate::cursor_stack::CursorStack;
 
 /// The class grammar at the offending position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +77,7 @@ async fn check<'a, L, B>(
     use RlClassPosition::{SubClass, SuperClass};
 
     let mut cooperation = Cooperation::new();
-    let mut stack = vec![(classes.iter(), position)];
+    let mut stack = CursorStack::of((classes.iter(), position));
     while let Some((cursor, position)) = stack.last_mut() {
         let position = *position;
         let Some(expression) = cursor.next() else {

@@ -1,7 +1,7 @@
 use owl_structural_model::{Axiom, EntityKind, OwlLiteral};
 
 use crate::{
-    declaration_index::{AnnotationOrdinal, DeclarationIndex},
+    declaration_index::{AnnotationOrdinal, Coverage, DeclarationIndex},
     literal::owl_literal_datatype,
     scan::{AxiomPosition, ClosureCheck},
     vocabulary_iri::VocabularyIri,
@@ -38,8 +38,8 @@ impl std::error::Error for AnnotationDeclarationWorkLimit {}
 /// Specification §5.8.1. Scan the complete axiom closure, including imports.
 /// The budget charges one visit per axiom and one per nested annotation.
 /// Declarations may follow their uses, so the verdict is the earliest
-/// uncovered use once the closure ends. State holds one entry per declared
-/// or used IRI, never an axiom. Table 5 built-ins require no input
+/// uncovered use once the closure ends. State holds one entry per
+/// annotation property, never an axiom. Table 5 built-ins require no input
 /// declaration. An ontology annotation is not an axiom, so its annotation
 /// property needs no declaration; see
 /// [`check_ontology_annotation_reserved_properties`](crate::check_ontology_annotation_reserved_properties)
@@ -53,7 +53,7 @@ impl AnnotationPropertyDeclarationCoverage {
     #[must_use]
     pub fn new(max_visits: usize) -> Self {
         Self {
-            index: DeclarationIndex::new(max_visits),
+            index: DeclarationIndex::new(max_visits, Coverage::AnnotationProperties),
         }
     }
 
@@ -158,7 +158,7 @@ impl<F> EntityDeclarationCoverage<F> {
     #[must_use]
     pub fn with_literal_datatype(max_visits: usize, literal_datatype: F) -> Self {
         Self {
-            index: DeclarationIndex::new(max_visits),
+            index: DeclarationIndex::new(max_visits, Coverage::Entities),
             literal_datatype,
         }
     }

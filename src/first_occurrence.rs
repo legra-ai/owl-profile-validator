@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::{scan::AxiomPosition, shared_cell::SharedCell, vocabulary_iri::VocabularyIri};
+use crate::{scan::AxiomPosition, vocabulary_iri::VocabularyIri};
 
 /// An occurrence in stream order: the axiom position, then the traversal
 /// order of operands within the axiom.
@@ -15,20 +15,17 @@ pub(crate) struct Occurrence {
 /// Numbers the occurrences inside one axiom in traversal order.
 pub(crate) struct OccurrenceCounter {
     position: AxiomPosition,
-    next: SharedCell<u32>,
+    next: u32,
 }
 
 impl OccurrenceCounter {
     pub(crate) fn new(position: AxiomPosition) -> Self {
-        Self {
-            position,
-            next: SharedCell::new(0),
-        }
+        Self { position, next: 0 }
     }
 
-    pub(crate) fn next(&self) -> Occurrence {
-        let order = self.next.get();
-        self.next.set(order.saturating_add(1));
+    pub(crate) fn next(&mut self) -> Occurrence {
+        let order = self.next;
+        self.next = order.saturating_add(1);
         Occurrence {
             position: self.position,
             order,
