@@ -31,11 +31,14 @@ impl Command {
     }
 
     /// Run, and say how it ended.
+    ///
+    /// The futures of its stages are large and live on the heap: the main
+    /// thread of a Windows process has a stack of 1 MiB.
     pub async fn run(mut self) -> ExitStatus {
         let ended = if self.args.inputs.contains(&InputPath::StandardInput) {
-            self.with_standard_input().await
+            Box::pin(self.with_standard_input()).await
         } else {
-            self.check(None).await
+            Box::pin(self.check(None)).await
         };
         match ended {
             Ok(status) => status,
@@ -50,7 +53,7 @@ impl Command {
         let ended = tokio::select! {
             ended = async {
                 spooled.fill().await.map_err(Failure::StandardInput)?;
-                self.check(Some(&spooled)).await
+                Box::pin(self.check(Some(&spooled))).await
             } => ended,
             interrupted = tokio::signal::ctrl_c() => {
                 Err(interrupted.map_or_else(Failure::StandardInput, |()| Failure::Interrupted))
@@ -93,9 +96,9 @@ impl Command {
                 .await
                 .map_err(|error| Failure::Closure(RegistryError::Source(error)))?;
         let registry = SessionRegistry::new(InProcessPool::new(budget), loader);
-        let closure = Closure::resolve(&registry, inputs.files()).await?;
+        let closure = Box::pin(Closure::resolve(&registry, inputs.files())).await?;
         let scan = Scan::new(&registry, &closure, &refusals, &mut self.report);
-        let (verdicts, answers) = scan.run(args.target_set(), args.budget()).await?;
+        let (verdicts, answers) = Box::pin(scan.run(args.target_set(), args.budget())).await?;
         let required = args.required();
         let status = answers.status(required);
         let summary = Summary {
