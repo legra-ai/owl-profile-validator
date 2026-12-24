@@ -76,7 +76,8 @@ pub struct UndefinedAnnotationDatatype<'a, B = BlankNodeId> {
 ///
 /// The rule therefore needs no knowledge of the closure and is checked one
 /// annotation at a time. `rdfs:Literal` is admitted as
-/// [`DatatypeAdmission`] admits it for the literals of axioms. Ordinary
+/// [`DatatypeAdmission`] admits it for the literals of axioms; the lexical
+/// check reports such a literal, because no text is valid for it. Ordinary
 /// language-tagged literals have the datatype `rdf:PlainLiteral`. Lexical
 /// validity is checked separately.
 pub async fn check_ontology_annotation_datatype_admission<B>(

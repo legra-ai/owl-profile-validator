@@ -19,8 +19,6 @@ use crate::{
     vocabulary_iri::VocabularyIri,
 };
 
-const RDFS_LITERAL: &str = "http://www.w3.org/2000/01/rdf-schema#Literal";
-
 /// A datatype outside the datatype map that no axiom of the closure defines,
 /// at its first occurrence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,7 +85,7 @@ impl DatatypeAdmission {
     /// True for `rdfs:Literal` and the datatypes of the OWL 2 datatype map,
     /// which need no datatype definition.
     pub(crate) fn is_predefined(datatype: &str) -> bool {
-        datatype == RDFS_LITERAL || LexicalSpace::of(datatype).is_some()
+        LexicalSpace::of(datatype).is_some()
     }
 
     fn visit(&mut self) -> Result<(), DatatypeAdmissionWorkLimit> {

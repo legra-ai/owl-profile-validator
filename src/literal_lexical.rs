@@ -85,8 +85,9 @@ impl<'a, B: 'a> OperandVisitor<'a, OwlLiteral, B> for LexicalForms {
 
 /// Check every literal of an axiom, including nested class expressions,
 /// data ranges and annotations, against the lexical space of its datatype
-/// when that datatype belongs to the OWL 2 datatype map. Other datatypes
-/// are outside this check: the datatype restriction of §11.2 governs them.
+/// when that datatype is predefined. No text is valid for `rdfs:Literal`,
+/// which has no lexical space. Datatypes that are not predefined are outside
+/// this check: the datatype restriction of §11.2 governs them.
 ///
 /// # Errors
 /// Returns [`UndecidedLiteral`] when a literal exceeds a validator limit

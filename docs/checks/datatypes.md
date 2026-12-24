@@ -54,18 +54,42 @@ text must be a valid spelling for its datatype — `"42"^^xsd:integer` is fine,
 | `check_axiom_literal_lexical_forms` | Every literal in an axiom: assertions, nested class expressions, data ranges and annotations. Reports an `IllTypedLiteral`. |
 | `check_ontology_annotation_literal_lexical_forms` | Ontology-level annotations. Reports an `IllTypedAnnotationLiteral`. |
 
-`LexicalSpace` names the datatypes checked — the OWL 2 datatype map:
+`LexicalSpace` names the datatypes checked — the OWL 2 datatype map and
+`rdfs:Literal`:
 
 - the XML Schema datatypes (validated through `rdf-reasoning`'s XSD mappers);
 - `owl:real` (has no literal spellings at all);
 - `owl:rational`, written `numerator/denominator`;
 - `rdf:PlainLiteral`, written `text@tag` with a BCP 47 language tag or an empty tag;
-- `rdf:XMLLiteral`.
+- `rdf:XMLLiteral`;
+- `rdfs:Literal` (has no literal spellings at all, see below).
 
-Datatypes outside the map — including `rdfs:Literal`, which has no spellings of
-its own — are left to the datatype admission rules. If a literal is too large
+Any other datatype is left to the datatype admission rules. If a literal is too large
 or exceeds a validator limit, the check returns an `UndecidedLiteral` error
 instead of guessing: that means "unknown", not "valid".
+
+### `rdfs:Literal` cannot be the type of a literal
+
+`rdfs:Literal` means "any data value". That makes it useful as a range: "the
+value of *note* can be anything". It says nothing about how a value is
+written, so `"x"^^rdfs:Literal` does not say which value is meant. No text is
+valid for it, and `check_axiom_literal_lexical_forms` and
+`check_ontology_annotation_literal_lexical_forms` report every such literal,
+in OWL 2 DL and in each profile.
+
+The standard has no sentence that names this case. It follows from these:
+
+| Where | What it says |
+| --- | --- |
+| [Syntax §5.7](https://www.w3.org/TR/owl2-syntax/#Literals) | "The lexical form of each literal occurring in an OWL 2 DL ontology MUST belong to the lexical space of the literal's datatype." |
+| [Syntax §4](https://www.w3.org/TR/owl2-syntax/#Datatype_Maps) | Defines the lexical space of each datatype in the OWL 2 datatype map. `rdfs:Literal` is not among them, and [§5.2](https://www.w3.org/TR/owl2-syntax/#Datatypes) lists it apart from the map. |
+| [Direct Semantics §2.1](https://www.w3.org/TR/owl2-direct-semantics/#Vocabulary) | A datatype map holds "a set of datatypes … that does not contain the datatype rdfs:Literal", and only datatypes in the map have a lexical space and form literals. A literal of type `rdfs:Literal` therefore has no meaning. |
+
+Two rules that do admit `rdfs:Literal` speak about datatypes, not about the
+text of literals: [§11.2](https://www.w3.org/TR/owl2-syntax/#The_Restrictions_on_the_Axiom_Closure)
+allows it to occur in the axioms, and the
+[EL, QL and RL lists](https://www.w3.org/TR/owl2-profiles/#Entities) include it.
+Using it as a data range or declaring it stays allowed.
 
 ## Literals in ontology annotations
 
