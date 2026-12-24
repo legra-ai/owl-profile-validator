@@ -197,6 +197,34 @@ same as before; these things differ:
   triple that is not in the graph, and refuse a document with two ontology
   headers as a whole, and FIBO has neither.
 
+### The Quickstart file published on 2026-12-22
+
+The publisher replaced the file on 2026-12-22 (7,406,374 bytes, digest
+`906795841855cfd9050c16f0e236759dc76291775499d39e72dbf8bdcf09bbdc`). Every
+Quickstart number elsewhere on this page is about the earlier file, which is
+no longer served. Measured on 2026-12-24:
+
+| | Earlier file | File of 2026-12-22 |
+| --- | ---: | ---: |
+| Triples | 135,569 | 116,089 |
+| Declared entities | 18,612 | 16,623 |
+| Axioms | 124,160 | 99,715 |
+| Refused main triples | 2 | 6,260 |
+
+- **The new file caused the difference, not the libraries.** The harness gave
+  the same output for the new file, line by line except for time and memory,
+  with the crate versions used before 2026-12-24 and with the current ones.
+  The repository closure, whose input is pinned, also gave the same counts.
+- **Why more statements are refused.** The new file uses 22 terms without
+  declaring them, almost all from OMG Commons: 6,153 statements use an
+  undeclared property, 3,339 of them `cmns-col:isMemberOf` alone, and 22 use
+  the undeclared datatype `cmns-dt:CombinedDateTime`. The other 85 are
+  left-over triples.
+- **One more OWL 2 DL check reports.** The new file declares
+  `fibo-actus-act:hasParameterName` as a data property and as an annotation
+  property, which `DeclarationDisjointness` reports. `ReservedDeclarations`
+  and `DatatypeAdmission` report one violation each, as before.
+
 ## What the refusals are
 
 A refused main triple is an RDF statement that the

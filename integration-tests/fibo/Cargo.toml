@@ -12,14 +12,14 @@ publish = false
 [workspace]
 
 [dependencies]
-iri-rfc3987 = "0.3.22"
+iri-rfc3987 = "0.3.26"
 nix = { version = "0.32", default-features = false, features = ["resource"] }
 owl-profile-validator = { path = "../.." }
 owl-rdf-mapping = "0.0.27"
-owl-structural-model = "2.3.34"
+owl-structural-model = "2.3.42"
 quick-xml = "0.42"
-rdf-structural-model = "0.7.33"
-rdf-turtle-codec = "0.0.9"
-rdf-xml-codec = "0.0.7"
+rdf-structural-model = "0.7.38"
+rdf-turtle-codec = "0.0.19"
+rdf-xml-codec = "0.0.19"
 sha2 = "0.10"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt", "rt-multi-thread"] }

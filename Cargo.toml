@@ -22,10 +22,10 @@ include = [
 
 [dependencies]
 futures-core = "0.3"
-iri-rfc3987 = "0.3.22"
-owl-structural-model = "2.3.38"
-rdf-reasoning = "2.23.13"
-rdf-structural-model = "0.7.32"
+iri-rfc3987 = "0.3.26"
+owl-structural-model = "2.3.42"
+rdf-reasoning = "2.23.29"
+rdf-structural-model = "0.7.38"
 
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false }
