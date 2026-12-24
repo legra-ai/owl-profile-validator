@@ -240,6 +240,7 @@ mod property_hierarchy;
 pub use property_hierarchy::PropertyHierarchyWorkLimit;
 
 mod simple_properties;
+mod term_uses;
 pub use simple_properties::{
     NonSimplePropertyViolation, SimpleObjectProperties, SimplePropertyPosition,
 };

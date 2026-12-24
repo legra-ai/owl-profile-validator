@@ -7,7 +7,10 @@
 //! always-ready stream cannot starve other tasks. The library depends on no
 //! runtime: the yield wakes its own task and returns `Pending` once.
 
-use std::{future::poll_fn, task::Poll};
+use std::{
+    pin::Pin,
+    task::{Context, Poll},
+};
 
 /// Counts units of work and yields to the executor at a fixed interval.
 #[derive(Debug, Clone, Copy, Default)]
@@ -25,12 +28,17 @@ impl Cooperation {
     }
 
     /// Account for one unit of work, yielding once the interval is reached.
-    pub(crate) async fn tick(&mut self) {
+    ///
+    /// The count happens in the call. The returned future is ready at once
+    /// for all but one unit per interval.
+    #[inline]
+    pub(crate) fn tick(&mut self) -> Yield {
         self.units += 1;
-        if self.units >= Self::UNITS_PER_YIELD {
-            self.units = 0;
-            Self::yield_now().await;
+        if self.units < Self::UNITS_PER_YIELD {
+            return Yield { pending: false };
         }
+        self.units = 0;
+        Yield { pending: true }
     }
 
     /// The first `Some` of `check` over `items`, yielding every
@@ -48,19 +56,25 @@ impl Cooperation {
         }
         None
     }
+}
 
-    /// Return `Pending` once after waking the current task.
-    async fn yield_now() {
-        let mut yielded = false;
-        poll_fn(|context| {
-            if yielded {
-                Poll::Ready(())
-            } else {
-                yielded = true;
-                context.waker().wake_by_ref();
-                Poll::Pending
-            }
-        })
-        .await;
+/// Hands control back to the executor once when `pending`: wakes its own task
+/// and returns `Pending`, then is ready.
+#[must_use = "a yield does nothing until awaited"]
+pub(crate) struct Yield {
+    pending: bool,
+}
+
+impl Future for Yield {
+    type Output = ();
+
+    #[inline]
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+        if !self.pending {
+            return Poll::Ready(());
+        }
+        self.pending = false;
+        context.waker().wake_by_ref();
+        Poll::Pending
     }
 }

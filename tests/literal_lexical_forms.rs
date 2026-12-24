@@ -172,3 +172,25 @@ async fn finds_nested_range_class_and_annotation_literals() {
         .unwrap();
     assert_eq!(violation.literal, &bad);
 }
+
+/// Only the characters decide whether a whole number is written correctly, so
+/// its length does not matter.
+#[test]
+fn a_whole_number_of_any_length_is_decided() {
+    const XSD: &str = "http://www.w3.org/2001/XMLSchema#";
+    let digits = "7".repeat(2 << 20);
+    for name in ["integer", "decimal"] {
+        let space = LexicalSpace::of(&format!("{XSD}{name}")).expect("predefined");
+        for (lexical, expected) in [
+            (digits.clone(), true),
+            (format!("-{digits}"), true),
+            ("+5".to_owned(), true),
+            ("+-5".to_owned(), false),
+            ("-".to_owned(), false),
+            (String::new(), false),
+            ("5a".to_owned(), false),
+        ] {
+            assert_eq!(space.admits(&lexical), Ok(expected), "{name}");
+        }
+    }
+}

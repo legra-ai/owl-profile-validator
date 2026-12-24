@@ -23,7 +23,7 @@ pub struct RlPredefinedPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 pub async fn check_rl_predefined_properties<L, B>(
     axiom: &Axiom<L, B>,
 ) -> Option<RlPredefinedPropertyViolation<'_, L, B>> {
-    let (kind, property) = find_property_usage(axiom, true, is_excluded).await?;
+    let (kind, property) = PropertyRule::RlPredefined.find(axiom).await?;
     Some(RlPredefinedPropertyViolation {
         axiom,
         kind,
@@ -48,52 +48,59 @@ pub struct TopDataPropertyViolation<'a, L = OwlLiteral, B = BlankNodeId> {
 pub async fn check_top_data_property_usage<L, B>(
     axiom: &Axiom<L, B>,
 ) -> Option<TopDataPropertyViolation<'_, L, B>> {
-    let (_, property) = find_property_usage(axiom, false, is_top_data_property).await?;
+    let (_, property) = PropertyRule::TopDataProperty.find(axiom).await?;
     Some(TopDataPropertyViolation { axiom, property })
 }
 
-/// A property position test. A plain `fn` pointer rather than a closure: a
-/// closure-typed visitor held across the walk's await points makes the
-/// future fail the `Send` check with "implementation is not general enough".
-type PropertyTest = fn(EntityKind, &str) -> bool;
+/// A rule that forbids predefined properties in property positions.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PropertyRule {
+    /// OWL 2 Profiles §4.2.1: none of the four predefined properties.
+    RlPredefined,
+    /// Structural Specification §11.2: `owl:topDataProperty` only as the
+    /// super-property of a `SubDataPropertyOf`.
+    TopDataProperty,
+}
 
-async fn find_property_usage<L, B>(
-    axiom: &Axiom<L, B>,
-    check_super_data_operand: bool,
-    matches: PropertyTest,
-) -> Option<(EntityKind, &str)> {
-    if let Axiom::Declaration { entity, .. } = axiom {
-        return ClassProperties(matches).found(entity.kind(), entity.iri().as_str());
+impl PropertyRule {
+    fn forbids(self, kind: EntityKind, iri: &str) -> bool {
+        match self {
+            Self::RlPredefined => is_excluded(kind, iri),
+            Self::TopDataProperty => is_top_data_property(kind, iri),
+        }
     }
-    if let Some(property) = find_axiom_object_property(axiom, |property| {
-        matches(EntityKind::ObjectProperty, object_iri(property))
-    })
-    .await
-    {
-        return ClassProperties(matches).found(EntityKind::ObjectProperty, object_iri(property));
+
+    fn found(self, kind: EntityKind, iri: &str) -> Option<(EntityKind, &str)> {
+        self.forbids(kind, iri).then_some((kind, iri))
     }
-    if let Some(usage) = check_direct_data_properties(axiom, check_super_data_operand, |iri| {
-        ClassProperties(matches).found(EntityKind::DataProperty, iri)
-    })
-    .await
-    {
-        return Some(usage);
-    }
-    OperandWalk::new(&mut ClassProperties(matches))
-        .axiom(axiom)
+
+    /// The first forbidden property use in `axiom`.
+    async fn find<L, B>(mut self, axiom: &Axiom<L, B>) -> Option<(EntityKind, &str)> {
+        if let Axiom::Declaration { entity, .. } = axiom {
+            return self.found(entity.kind(), entity.iri().as_str());
+        }
+        let forbids_every_position = self == Self::RlPredefined;
+        if forbids_every_position
+            && let Some(property) = find_axiom_object_property(axiom, |property| {
+                self.forbids(EntityKind::ObjectProperty, object_iri(property))
+            })
+            .await
+        {
+            return self.found(EntityKind::ObjectProperty, object_iri(property));
+        }
+        if let Some(usage) = check_direct_data_properties(axiom, forbids_every_position, |iri| {
+            self.found(EntityKind::DataProperty, iri)
+        })
         .await
+        {
+            return Some(usage);
+        }
+        OperandWalk::new(&mut self).axiom(axiom).await
+    }
 }
 
 /// Inspects the properties of every nested class restriction.
-struct ClassProperties(PropertyTest);
-
-impl ClassProperties {
-    fn found<'a>(&self, kind: EntityKind, iri: &'a str) -> Option<(EntityKind, &'a str)> {
-        (self.0)(kind, iri).then_some((kind, iri))
-    }
-}
-
-impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for ClassProperties {
+impl<'a, L: 'a, B: 'a> OperandVisitor<'a, L, B> for PropertyRule {
     type Found = (EntityKind, &'a str);
 
     fn class_property(&mut self, kind: EntityKind, iri: &'a str) -> Option<Self::Found> {
