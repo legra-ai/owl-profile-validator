@@ -118,6 +118,22 @@ jobs:
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo doc --locked --no-deps --all-features
 
+  benchmark:
+    # The comparison benchmark is a package of its own, so `test` does not
+    # build it. It resolves the current releases, like the weekly watch, which
+    # shows here when one of our crates no longer compiles with the validator.
+    # Not needed by `publish`: another crate's release must not block ours.
+    name: Benchmark smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: 1.99.1
+          rustflags: -D warnings
+      - run: cargo test --benches
+        working-directory: benches/comparison
+
   publish:
     if: >-
       always() && !cancelled() && needs.prepare.outputs.release == 'true' &&

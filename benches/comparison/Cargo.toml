@@ -8,14 +8,22 @@ license = "Apache-2.0"
 publish = false
 
 # A standalone workspace: the published crate's manifest, CI and package
-# contents stay unaffected. Competitors are development dependencies only.
+# contents stay unaffected. The alternatives are development dependencies only.
 [workspace]
 
 [dev-dependencies]
 owl-profile-validator = { path = "../.." }
-owl-functional-codec = "0.0.7"
-owl-structural-model = "2.3.29"
 tokio = { version = "1", features = ["macros", "rt"] }
+
+# Our own crates carry no version, and Cargo.lock is not committed. A pin such
+# as "0.0.7" admits that one release only, so it stands still while the
+# validator above moves to newer releases of the shared model, until the two
+# no longer compile together. Without a pin Cargo picks releases that agree
+# with what the validator itself requires.
+owl-functional-codec = "*"
+owl-structural-model = "*"
+
+# The alternatives. The weekly watch moves these to their latest releases.
 horned-owl = { version = "7.1.0", default-features = false }
 horned-profile = "7.1.0"
 

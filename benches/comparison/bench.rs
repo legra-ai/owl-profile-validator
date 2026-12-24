@@ -1,16 +1,19 @@
 //! Profile-check time and peak heap of owl-profile-validator against
-//! horned-profile 7.1, the only other Rust OWL 2 EL/QL/RL/DL checker.
+//! horned-profile, the only other Rust OWL 2 EL/QL/RL/DL checker.
 //!
 //! Both sides check the same generated OWL 2 Functional-Style ontology,
 //! parsed outside the measurement (owl-functional-codec for us, horned-owl's
-//! `io::ofn` for horned-profile). Ours runs every closure check of OWL 2 DL
-//! and every per-axiom rule of EL, QL and RL over the axioms in one pass;
-//! horned-profile runs `check` for `OWL2DL`, `EL`, `QL` and `RL`.
+//! `io::ofn` for horned-profile). Each of OWL 2 DL, EL, QL and RL is measured
+//! on its own, and then all four together: ours with one `MembershipScan`,
+//! horned-profile with one `check` per profile. The two do not run the same
+//! rules. In particular our EL, QL and RL answers include every OWL 2 DL
+//! restriction.
 //!
 //! Not compared: ontologos-profile reports one coarse profile per ontology
 //! and ontomark-reason checks EL only, so neither answers the same question.
 //!
-//! Run with `cargo bench --bench comparison` from this directory.
+//! Run with `cargo bench --bench comparison` from this directory; run
+//! `cargo update` first to measure the current releases.
 //! `BENCH_CLASSES` sets the ontology size; without `--bench` a small corpus
 //! runs as a smoke test. `BENCH_RESULTS=<path>` also writes the measurements
 //! as TSV for `competitor_watch.py`.
@@ -39,7 +42,7 @@ fn main() {
     );
     let mut results = Results::from_env();
     println!("{}", Measurement::HEADER);
-    for subject in Subject::ALL {
+    for subject in Subject::all() {
         let measurement = Measurement::take(&ALLOCATOR, subject, &corpus);
         println!("{measurement}");
         results.record(&measurement);

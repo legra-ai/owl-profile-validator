@@ -1,1 +1,6 @@
 /target
+/results
+/report.md
+# Not committed: every run resolves the current releases (see Cargo.toml).
+/Cargo.lock
+/versions.txt

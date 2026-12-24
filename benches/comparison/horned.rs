@@ -7,25 +7,25 @@ use horned_owl::{
 };
 use horned_profile::Profile;
 
+use crate::subjects::Verdict;
+
 pub type HornedOntology = ComponentMappedOntology<RcStr, RcAnnotatedComponent>;
 
 /// horned-profile over horned-owl's parsed ontology.
 pub struct Horned;
 
 impl Horned {
-    const PROFILES: [Profile; 4] = [Profile::OWL2DL, Profile::EL, Profile::QL, Profile::RL];
-
     pub fn read(text: &str) -> HornedOntology {
         ofn::reader::read(&mut Cursor::new(text), ParserConfiguration::default())
             .expect("horned-owl reads the corpus")
             .0
     }
 
-    /// Check every profile and return how many the ontology conforms to.
-    pub fn check(ontology: &HornedOntology) -> usize {
-        Self::PROFILES
-            .into_iter()
-            .filter(|profile| horned_profile::check(ontology, *profile).is_conformant())
-            .count()
+    /// Check each profile in turn, as the library's interface requires.
+    pub fn check(ontology: &HornedOntology, profiles: &[Profile]) -> Verdict {
+        profiles
+            .iter()
+            .map(|profile| horned_profile::check(ontology, *profile).is_conformant())
+            .collect()
     }
 }
