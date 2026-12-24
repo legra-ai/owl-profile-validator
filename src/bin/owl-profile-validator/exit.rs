@@ -1,4 +1,4 @@
-//! The exit codes, a contract documented in `docs/command-line/exit-codes.md`.
+//! The exit codes, a contract documented in `docs/exit-codes.md`.
 
 use std::process::ExitCode;
 

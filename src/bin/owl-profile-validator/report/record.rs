@@ -1,6 +1,6 @@
 //! The JSON records, one per line.
 //!
-//! Documented in `docs/command-line/json.md`. Fields are added over time,
+//! Documented in `docs/json-output.md`. Fields are added over time,
 //! never renamed or removed.
 
 use serde::Serialize;

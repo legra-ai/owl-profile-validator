@@ -1,0 +1,3 @@
+# Pages for maintainers and package registries, not for the site.
+/npm/
+/packaging/

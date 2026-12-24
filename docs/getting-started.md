@@ -1,10 +1,10 @@
 ---
-title: Getting started
-nav_order: 3
+title: Getting started with the library
+nav_order: 6
 permalink: /getting-started/
 ---
 
-# Getting started
+# Getting started with the library
 
 ## Add the dependency
 

@@ -1,6 +1,6 @@
 ---
 title: OWL concepts in plain language
-nav_order: 2
+nav_order: 5
 permalink: /concepts/
 ---
 

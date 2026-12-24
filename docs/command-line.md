@@ -1,7 +1,6 @@
 ---
 title: Use it from the command line
 nav_order: 1
-has_children: true
 permalink: /command-line/
 ---
 
@@ -48,7 +47,7 @@ First the table: one line per profile. Then, for every profile that does not
 fit, the statements that break its rules. Each one comes with the file it is
 in, one sentence on what is wrong, and a link to the rule in the W3C
 standard. New to these words? Read
-[OWL concepts in plain language](../concepts.md).
+[OWL concepts in plain language](concepts.md).
 
 Statements are shown in OWL's functional syntax, whatever syntax your file
 uses, and with short names: `Dog` instead of `<http://example.org/pets#Dog>`.
@@ -114,7 +113,7 @@ declared.
 | --- | --- |
 | `--target dl`, `el`, `ql` or `rl` | Require this profile. Repeat it for several. See [Exit codes](exit-codes.md). |
 | `--all` | Show every violation, as soon as it is found. Without it you see the first few for each rule, and how many there are. |
-| `--format json` | Write [JSON](json.md) for other programs. |
+| `--format json` | Write [JSON](json-output.md) for other programs. |
 | `--catalog FILE` | Use this XML catalog. Repeatable. |
 | `--search DIRECTORY` | Look for imports here. Repeatable. |
 | `--memory SIZE` | Memory for keeping ontologies loaded, such as `512M`. By default an eighth of what your computer or container has, at most 256 MB. |
@@ -130,4 +129,4 @@ have to fit in memory. What is kept grows with the number of *names* in the
 ontology, not with the number of statements. The exception is RDF: one file's
 statements are held together while that file is read. The production part of
 [FIBO](https://github.com/edmcouncil/fibo), 156 files with 70,000 statements,
-takes about 2 seconds of processor time and 110 MB of memory.
+takes about 3 seconds and 70 MB of memory.
