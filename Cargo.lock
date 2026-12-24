@@ -539,7 +539,7 @@ dependencies = [
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.31"
+version = "0.0.32"
 dependencies = [
  "clap",
  "futures-core",
