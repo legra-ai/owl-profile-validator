@@ -1,4 +1,5 @@
-//! Lexical spaces of the OWL 2 datatype map, Structural Specification §4.
+//! Lexical spaces of the predefined OWL 2 datatypes: the datatype map of
+//! Structural Specification §4, and `rdfs:Literal`.
 
 use rdf_reasoning::{
     NumericLexicalError, RdfXmlLiteralError, RdfXmlLiteralValue, XsdAnyUriError, XsdBinaryError,
@@ -6,6 +7,7 @@ use rdf_reasoning::{
 };
 use rdf_structural_model::LanguageTag;
 
+const RDFS_LITERAL: &str = "http://www.w3.org/2000/01/rdf-schema#Literal";
 const XSD: &str = "http://www.w3.org/2001/XMLSchema#";
 const OWL_REAL: &str = "http://www.w3.org/2002/07/owl#real";
 const OWL_RATIONAL: &str = "http://www.w3.org/2002/07/owl#rational";
@@ -45,10 +47,8 @@ const MAP_XSD: [&str; 29] = [
     "dateTimeStamp",
 ];
 
-/// A datatype of the OWL 2 datatype map with a checkable lexical space.
-///
-/// `rdfs:Literal` is absent: §4 gives it no lexical space of its own, and
-/// RDF 1.1 does not define it as a datatype with a lexical-to-value mapping.
+/// A predefined datatype whose lexical space is known: a member of the OWL 2
+/// datatype map, or `rdfs:Literal`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LexicalSpace {
     /// An XML Schema datatype of the map.
@@ -61,6 +61,11 @@ pub enum LexicalSpace {
     PlainLiteral,
     /// `rdf:XMLLiteral` (§4.8).
     XmlLiteral,
+    /// `rdfs:Literal`, which has no lexical forms. It is a datatype (§5.2)
+    /// but not one of §4, where lexical spaces are defined, and a datatype
+    /// map "does not contain the datatype rdfs:Literal" (Direct Semantics
+    /// §2.1). It can be a data range, never the datatype of a literal.
+    RdfsLiteral,
 }
 
 /// The validator could not decide membership because the literal exceeds a
@@ -69,8 +74,8 @@ pub enum LexicalSpace {
 pub struct Undecided;
 
 impl LexicalSpace {
-    /// The lexical space of a datatype map member, or `None` for any other
-    /// datatype IRI.
+    /// The lexical space of a datatype map member or of `rdfs:Literal`, or
+    /// `None` for any other datatype IRI.
     #[must_use]
     pub fn of(datatype: &str) -> Option<Self> {
         match datatype {
@@ -78,6 +83,7 @@ impl LexicalSpace {
             OWL_RATIONAL => Some(Self::Rational),
             RDF_PLAIN_LITERAL => Some(Self::PlainLiteral),
             RDF_XML_LITERAL => Some(Self::XmlLiteral),
+            RDFS_LITERAL => Some(Self::RdfsLiteral),
             _ => {
                 let local = datatype.strip_prefix(XSD)?;
                 if !MAP_XSD.contains(&local) {
@@ -96,7 +102,7 @@ impl LexicalSpace {
     pub fn admits(self, lexical: &str) -> Result<bool, Undecided> {
         match self {
             Self::Xsd(datatype) => Self::xsd_admits(datatype, lexical),
-            Self::Real => Ok(false),
+            Self::Real | Self::RdfsLiteral => Ok(false),
             Self::Rational => Ok(Self::rational_admits(lexical)),
             Self::PlainLiteral => Ok(lexical
                 .rsplit_once('@')

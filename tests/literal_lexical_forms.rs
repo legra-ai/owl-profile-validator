@@ -118,13 +118,9 @@ async fn reports_literals_outside_the_lexical_space() {
 }
 
 #[tokio::test]
-async fn abstains_outside_the_datatype_map() {
+async fn abstains_outside_the_predefined_datatypes() {
     assert_eq!(ill_typed("not a date", &format!("{XSD}date")).await, None);
     assert_eq!(ill_typed("anything", "urn:custom").await, None);
-    assert_eq!(
-        ill_typed("anything", "http://www.w3.org/2000/01/rdf-schema#Literal").await,
-        None
-    );
 }
 
 #[tokio::test]
