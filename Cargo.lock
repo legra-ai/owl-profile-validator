@@ -420,6 +420,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "memory-budget"
+version = "0.1.40"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac779b3d41d73a230738e0df5a4f8185a5fa8447f9607c47848751f76fea64ee"
+dependencies = [
+ "rhusky",
+]
+
+[[package]]
 name = "mio"
 version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -531,7 +540,7 @@ dependencies = [
  "quick-xml",
  "rdf-jsonld-codec",
  "rdf-structural-model",
- "rdf-turtle-codec",
+ "rdf-turtle-codec 0.0.2",
  "rdf-xml-codec",
  "thiserror",
  "tokio",
@@ -550,7 +559,7 @@ dependencies = [
  "owl-structural-model",
  "rdf-reasoning",
  "rdf-structural-model",
- "rdf-turtle-codec",
+ "rdf-turtle-codec 0.0.21",
  "rdf-xml-codec",
  "serde",
  "serde_json",
@@ -707,6 +716,22 @@ checksum = "6df2623f2be4bff950b264a3cc395de590c1f94f98e2b75822c7dd0e13b54ed8"
 dependencies = [
  "iri-namespace",
  "iri-rfc3987",
+ "rdf-structural-model",
+ "rdf-winnow",
+ "tokio",
+]
+
+[[package]]
+name = "rdf-turtle-codec"
+version = "0.0.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5414de3b79186c6d3598c943783bd29dce0a760cf7ebbdd38bd79b91fda8f06a"
+dependencies = [
+ "borrow-or-share",
+ "iri-namespace",
+ "iri-rfc3987",
+ "memchr",
+ "memory-budget",
  "rdf-structural-model",
  "rdf-winnow",
  "tokio",
