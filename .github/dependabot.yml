@@ -6,6 +6,20 @@ updates:
       interval: cron
       cronjob: "2 16 * * *"
       timezone: Etc/UTC
+    # Our own crates do not wait the three days that others do.
+    cooldown:
+      default-days: 3
+      exclude:
+        - async-fs-io
+        - datalog-structural-model
+        - 'iri-*'
+        - memory-budget
+        - 'owl-*'
+        - 'rdf-*'
+        - rhusky
+        - sort-governor
+        - xml-input
+        - xsd-datatypes
     allow:
       - dependency-type: all
     groups:
