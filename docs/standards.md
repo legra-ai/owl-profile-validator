@@ -37,9 +37,9 @@ For the cases below the label and the grammar of the Profiles document
 disagree. This library follows the grammar, and `tests/w3c_profile_labels.rs`
 with the files under `tests/w3c_profile_labels/` pins each verdict.
 
-The [owl2-conformance](https://legra-ai.github.io/owl2-conformance/) harness
+The [owl2-conformance](https://ekgf.org/owl2-conformance/) harness
 runs every approved case against this library; its
-[errata page](https://legra-ai.github.io/owl2-conformance/errata/#profile-labels-that-contradict-the-profiles-grammar)
+[errata page](https://ekgf.org/owl2-conformance/errata/#profile-labels-that-contradict-the-profiles-grammar)
 lists these label errors with the rest of the test-case errata.
 
 | Test case | Label | This library | Why |
