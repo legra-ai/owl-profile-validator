@@ -630,9 +630,9 @@ dependencies = [
 
 [[package]]
 name = "owl-functional-codec"
-version = "0.0.24"
+version = "0.0.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fb5803d429b47ddd2bc15aa0a079d8205bca13967e9d7539a844229d25eba69f"
+checksum = "5ccacdf9cfb61aad552d905b6a65332da02949790d8a1fc0db530ee78c8dc8ad"
 dependencies = [
  "iri-namespace",
  "iri-rfc3987",
@@ -678,7 +678,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "iri-rfc3987",
- "owl-functional-codec 0.0.24",
+ "owl-functional-codec 0.0.25",
  "owl-ontology-pool",
  "owl-structural-model",
  "rdf-reasoning",
