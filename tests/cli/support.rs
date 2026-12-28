@@ -59,11 +59,15 @@ impl Workspace {
     }
 
     pub async fn write(&self, name: &str, text: &str) -> &Self {
+        self.write_bytes(name, text.as_bytes()).await
+    }
+
+    pub async fn write_bytes(&self, name: &str, bytes: &[u8]) -> &Self {
         let path = self.path().join(name);
         tokio::fs::create_dir_all(path.parent().unwrap())
             .await
             .unwrap();
-        tokio::fs::write(path, text).await.unwrap();
+        tokio::fs::write(path, bytes).await.unwrap();
         self
     }
 
