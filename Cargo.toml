@@ -65,9 +65,9 @@ rdf-structural-model = "0.7.38"
 # Used by the `cli` feature only.
 clap = { version = "4.6", features = ["derive", "wrap_help"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
-owl-functional-codec = { version = "0.0.24", optional = true }
-owl-ontology-pool = { version = "0.0.15", optional = true }
-rdf-turtle-codec = { version = "0.0.54", optional = true }
+owl-functional-codec = { version = "0.0.25", optional = true }
+owl-ontology-pool = { version = "0.0.16", optional = true }
+rdf-turtle-codec = { version = "0.0.58", optional = true }
 rdf-xml-codec = { version = "0.0.52", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
@@ -80,6 +80,6 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"], o
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false }
 # The reference registry and pool, for tests of `scan_resolution` only.
-owl-ontology-pool = "0.0.15"
+owl-ontology-pool = "0.0.16"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "process", "rt", "rt-multi-thread"] }
