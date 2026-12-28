@@ -23,7 +23,7 @@ tokio = { version = "1", features = ["macros", "rt"] }
 owl-functional-codec = "*"
 owl-structural-model = "*"
 
-# The alternatives. The weekly watch moves these to their latest releases.
+# The alternatives. Dependabot moves these to their latest releases.
 horned-owl = { version = "7.1.0", default-features = false }
 horned-profile = "7.1.0"
 
