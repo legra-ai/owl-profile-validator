@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: legra-ai/github-actions/.github/actions/prepare-cargo-release@94524141727f9b40df3045611517aad1e752d574
+      - uses: legra-ai/github-actions/.github/actions/prepare-cargo-release@88a1d1907c06ac5365d12a3b97b0f2703c2f927e
         id: release
         with:
           release-bump: patch
@@ -88,7 +88,7 @@ jobs:
           private-key: ${{ secrets.RELEASE_WRITER_APP_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
-      - uses: legra-ai/github-actions/.github/actions/prepare-cargo-release@94524141727f9b40df3045611517aad1e752d574
+      - uses: legra-ai/github-actions/.github/actions/prepare-cargo-release@88a1d1907c06ac5365d12a3b97b0f2703c2f927e
         id: release
         with:
           release-bump: patch
@@ -190,6 +190,9 @@ jobs:
       - name: Run the program from the ZIP and from npm, offline
         run: python packaging/smoke_native.py --output native --target "${{ matrix.target }}" --main npm-main
       - name: End-to-end tests on this platform
+        env:
+          # The hosted ARM image can contain a partial toolchain.
+          RUSTUP_HOME: ${{ runner.temp }}/native-rustup
         run: |
           rustup toolchain install 1.99.1 --profile minimal
           cargo +1.99.1 test --locked --features cli --bins --test cli
@@ -236,11 +239,11 @@ jobs:
         with:
           toolchain: 1.99.1
           rustflags: -D warnings
-      - uses: legra-ai/github-actions/.github/actions/tag-tested-release@94524141727f9b40df3045611517aad1e752d574
+      - uses: legra-ai/github-actions/.github/actions/tag-tested-release@88a1d1907c06ac5365d12a3b97b0f2703c2f927e
         with:
           version: ${{ needs.prepare.outputs.version }}
           revision: ${{ needs.prepare.outputs.revision }}
-      - uses: legra-ai/github-actions/.github/actions/generate-changelog@94524141727f9b40df3045611517aad1e752d574
+      - uses: legra-ai/github-actions/.github/actions/generate-changelog@88a1d1907c06ac5365d12a3b97b0f2703c2f927e
         with:
           revision: ${{ needs.prepare.outputs.revision }}
           output-file: ${{ runner.temp }}/CHANGELOG_RELEASE.md
@@ -264,7 +267,7 @@ jobs:
         run: |
           python3 packaging/homebrew_formula.py --assets "$ASSETS" --revision "$REVISION" || exit $?
           gh release upload "v$RELEASE_VERSION" "$ASSETS"/* --clobber || exit $?
-      - uses: legra-ai/github-actions/.github/actions/publish-tested-crate@94524141727f9b40df3045611517aad1e752d574
+      - uses: legra-ai/github-actions/.github/actions/publish-tested-crate@88a1d1907c06ac5365d12a3b97b0f2703c2f927e
         with:
           crate: owl-profile-validator
           version: ${{ needs.prepare.outputs.version }}
