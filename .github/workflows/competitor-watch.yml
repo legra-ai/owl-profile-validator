@@ -1,10 +1,11 @@
 name: Competitor watch
 
-# Weekly: move the alternatives and our own crates in the comparison benchmark
-# to their latest releases, run the full comparison, and open or update an
-# issue when an alternative is ahead of this crate. Any other failure of the
-# run opens or updates an issue too, naming the step that failed. Pull requests
-# only smoke-test the benchmark (`benchmark` job in ci.yml).
+# Weekly: run the full comparison with the latest releases that the
+# benchmark's manifest allows, and open or update an issue when an alternative
+# is ahead of this crate. Dependabot raises the alternatives in that manifest.
+# Any other failure of the run opens or updates an issue too, naming the step
+# that failed. Pull requests only smoke-test the benchmark (`benchmark` job in
+# ci.yml).
 on:
   schedule:
     - cron: '23 6 * * 1'
@@ -20,8 +21,6 @@ concurrency:
 env:
   # Edit per repo.
   BENCH: comparison
-  # horned-owl parses the corpus horned-profile checks.
-  COMPETITORS: horned-profile horned-owl
   # The benchmark is a standalone package, so the crate's manifest stays as published.
   BENCH_DIR: benches/comparison
   METRIC: both
@@ -51,15 +50,11 @@ jobs:
         with:
           toolchain: 1.99.1
           cache: false
-      - name: Move every crate to its latest release
+      - name: Resolve and list the measured versions
         working-directory: ${{ env.BENCH_DIR }}
         run: |
-          # `cargo add <crate>` keeps the requirement already in the manifest;
-          # `@*` lifts it. Our own crates carry no version in the manifest.
-          for crate in $COMPETITORS; do
-            cargo add --dev "$crate@*" || { printf 'cannot bump %s\n' "$crate" >&2; exit 1; }
-          done
-          cargo update || { printf 'cannot resolve the latest releases\n' >&2; exit 1; }
+          # No Cargo.lock is committed here, so this takes the latest releases
+          # that the manifest allows.
           cargo tree --depth 1 --edges dev --prefix none > versions.txt \
             || { printf 'cannot list the resolved releases\n' >&2; exit 1; }
           cat versions.txt

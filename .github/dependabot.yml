@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: cargo
-    directories: [/, /integration-tests/fibo]
+    directories: [/, /benches/comparison, /integration-tests/fibo]
     schedule:
       interval: cron
       cronjob: "2 16 * * *"
