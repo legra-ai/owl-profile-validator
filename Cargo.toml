@@ -63,6 +63,12 @@ bin-dir = "{ bin }{ binary-ext }"
 pkg-fmt = "zip"
 disabled-strategies = ["quick-install", "compile"]
 
+# For the published programs: fewer instructions for each file and a smaller
+# program, for a longer build.
+[profile.release]
+codegen-units = 1
+lto = "thin"
+
 [dependencies]
 futures-core = "0.3"
 iri-rfc3987 = "0.3.26"
