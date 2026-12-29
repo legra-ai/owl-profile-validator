@@ -335,9 +335,9 @@ dependencies = [
 
 [[package]]
 name = "iri-rfc3987"
-version = "0.3.32"
+version = "0.3.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "454d0da4e914d357fbff2bf0bcaf4614e1a84ca921a39726a046a9e638fc0c89"
+checksum = "035660e921d90457b9afa28fd3e3aad6a97e22bb4e7ab6a3d701a27f5fd58d46"
 dependencies = [
  "borrow-or-share",
  "ref-cast",
@@ -383,9 +383,9 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "memory-budget"
-version = "0.1.41"
+version = "0.1.42"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4824d97c3ff697142c33285069d119f988a2228904b623e7a7fc55b8fb0d17e"
+checksum = "0187794d6657daed32bc65ee316bd5e0db1b1f63fe14f3b8003e3325c39bbe9c"
 dependencies = [
  "rhusky",
 ]
@@ -455,7 +455,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.43"
+version = "0.0.44"
 dependencies = [
  "futures-core",
  "iri-rfc3987",
@@ -483,9 +483,9 @@ dependencies = [
 
 [[package]]
 name = "owl-rdf-mapping"
-version = "0.0.40"
+version = "0.0.41"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec1350dd6408973e9413144043b00c1eef871bd0dbaab489906be3bd85df9942"
+checksum = "ff21c51ac89dd026676b5cfca6b847f980fb85ceac0aeae52f798f8ccd941710"
 dependencies = [
  "async-fs-io",
  "blake3",

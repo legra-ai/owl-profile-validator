@@ -525,9 +525,9 @@ dependencies = [
 
 [[package]]
 name = "iri-rfc3987"
-version = "0.3.32"
+version = "0.3.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "454d0da4e914d357fbff2bf0bcaf4614e1a84ca921a39726a046a9e638fc0c89"
+checksum = "035660e921d90457b9afa28fd3e3aad6a97e22bb4e7ab6a3d701a27f5fd58d46"
 dependencies = [
  "borrow-or-share",
  "ref-cast",
@@ -605,9 +605,9 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "memory-budget"
-version = "0.1.41"
+version = "0.1.42"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4824d97c3ff697142c33285069d119f988a2228904b623e7a7fc55b8fb0d17e"
+checksum = "0187794d6657daed32bc65ee316bd5e0db1b1f63fe14f3b8003e3325c39bbe9c"
 dependencies = [
  "rhusky",
 ]
@@ -816,9 +816,9 @@ dependencies = [
 
 [[package]]
 name = "owl-rdf-mapping"
-version = "0.0.40"
+version = "0.0.41"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec1350dd6408973e9413144043b00c1eef871bd0dbaab489906be3bd85df9942"
+checksum = "ff21c51ac89dd026676b5cfca6b847f980fb85ceac0aeae52f798f8ccd941710"
 dependencies = [
  "async-fs-io",
  "blake3",
@@ -855,9 +855,9 @@ dependencies = [
 
 [[package]]
 name = "owl-xml-codec"
-version = "0.0.35"
+version = "0.0.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb727ff58e91e3502d58e8522a0c20b77b3812c4dfa702b3e525c3b7146ddaa7"
+checksum = "3b9b1dbdc15904390262194c34ef56116fc8db8f6955b3481998e43ceb936389"
 dependencies = [
  "iri-namespace",
  "iri-rfc3987",
@@ -1047,9 +1047,9 @@ dependencies = [
 
 [[package]]
 name = "rdf-rdfa-codec"
-version = "0.0.32"
+version = "0.0.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "602e5cded58150b826d74f52ffd5fe871bb2d5b65aa86319a9a75becfcb750a8"
+checksum = "21899522a83ecdc0513a5a93b61f2e7e6fae390d30f114672b1ecbe4b6c59677"
 dependencies = [
  "encoding_rs",
  "html5ever",
@@ -1063,7 +1063,7 @@ dependencies = [
  "rdf-structural-model",
  "thiserror",
  "tokio",
- "xml-input 0.0.4",
+ "xml-input 0.0.5",
  "xsd-datatypes",
 ]
 
