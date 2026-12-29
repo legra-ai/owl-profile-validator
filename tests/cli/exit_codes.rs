@@ -168,3 +168,26 @@ async fn a_file_that_cannot_be_read_is_5() {
         assert!(run.stderr.contains(arguments.last().unwrap()));
     }
 }
+
+/// More memory raises neither of these limits, so nobody is told to give it.
+#[tokio::test]
+async fn a_limit_that_memory_does_not_raise_gives_no_advice() {
+    let place = Workspace::new();
+    let headers: String = (0..65)
+        .map(|it| {
+            format!("<http://example.org/o{it}> a <http://www.w3.org/2002/07/owl#Ontology> .\n")
+        })
+        .collect();
+    place.write("many.ttl", &headers).await;
+    let label = "a".repeat((1 << 20) + 1);
+    let text = format!(
+        "Ontology(<http://example.org/o> Annotation(<http://example.org/note> \"{label}\"))"
+    );
+    place.write("long.ofn", &text).await;
+    for (name, words) in [("many.ttl", "64"), ("long.ofn", "1048576")] {
+        let run = place.run(&[name]).await;
+        assert_eq!(run.code, Some(3), "{name}: {}", run.stdout);
+        assert!(run.stderr.contains(words), "{name}: {}", run.stderr);
+        assert!(!run.stderr.contains("--memory"), "{name}: {}", run.stderr);
+    }
+}

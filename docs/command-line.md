@@ -76,7 +76,7 @@ An RDF file has to say that it is an ontology, with a statement such as
 | --- | --- | --- |
 | Turtle, N-Triples | `.ttl`, `.nt` | |
 | RDF/XML | `.rdf`, `.rdfs`, `.owl`, `.xml` | |
-| JSON-LD | `.jsonld` | A context has to be in the file: the tool never uses the network. |
+| JSON-LD | `.jsonld` | A context has to be in the file: the tool never uses the network. Only the default graph is the ontology; a note says how many statements of named graphs were not read. |
 | Notation3 | `.n3` | A file with formulas, rules or variables is refused: OWL 2 gives them no meaning. |
 | RDFa | `.html`, `.htm`, `.xhtml` | Only when you name the page. JSON-LD inside the page is not read. |
 | OWL functional syntax | `.ofn`, `.fss` | |

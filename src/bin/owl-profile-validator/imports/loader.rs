@@ -190,17 +190,16 @@ impl OntologyLoader for ImportLoader {
             return Ok(DocumentSummary::new(Self::header_of(source), facts));
         }
         let summary = self.local.summarize(source).await?;
-        let (header, facts) = summary.into_parts();
         let file = FileName::at(source.location());
         let mut notes = self.notes();
-        for import in header.imports() {
+        for import in summary.header().imports() {
             notes
                 .importers
                 .entry(import.clone())
                 .or_insert_with(|| file.clone());
         }
         drop(notes);
-        Ok(DocumentSummary::new(header, facts))
+        Ok(summary)
     }
 
     async fn open<D: DeclarationContext + 'static>(
@@ -212,7 +211,7 @@ impl OntologyLoader for ImportLoader {
             let header = Self::header_of(source);
             return Ok(OpenedDocument::new(header, ImportItems::none()));
         }
-        let (header, items) = self.local.open(source, declarations).await?.into_parts();
-        Ok(OpenedDocument::new(header, ImportItems::of(items)))
+        let opened = self.local.open(source, declarations).await?;
+        Ok(opened.map_items(ImportItems::of))
     }
 }

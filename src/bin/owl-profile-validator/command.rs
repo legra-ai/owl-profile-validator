@@ -126,6 +126,7 @@ impl Command {
             missing: closure.missing().to_vec(),
             refusals: refusals.groups(),
             rivals: closure.rivals().to_vec(),
+            unread: closure.unread().to_vec(),
             unreadable: registry.loader().unreadable().to_vec(),
             skipped: inputs.skipped().to_vec(),
         };

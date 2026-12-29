@@ -65,18 +65,18 @@ disabled-strategies = ["quick-install", "compile"]
 [dependencies]
 futures-core = "0.3"
 iri-rfc3987 = "0.3.26"
-owl-structural-model = "2.3.52"
+owl-structural-model = "2.3.54"
 rdf-reasoning = "2.23.29"
 rdf-structural-model = "0.7.46"
 
 # Used by the `cli` feature only.
 clap = { version = "4.6", features = ["derive", "wrap_help"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
-owl-functional-codec = { version = "0.0.25", optional = true }
-owl-json-codec = { version = "0.0.11", optional = true }
-owl-manchester-codec = { version = "0.0.30", optional = true }
-owl-ontology-pool = { version = "0.0.18", optional = true }
-owl-rdf-mapping = { version = "0.0.35", features = ["format"], optional = true }
+owl-functional-codec = { version = "0.0.27", features = ["format"], optional = true }
+owl-json-codec = { version = "0.0.12", features = ["format"], optional = true }
+owl-manchester-codec = { version = "0.0.32", features = ["format"], optional = true }
+owl-ontology-pool = { version = "0.0.19", optional = true }
+owl-rdf-mapping = { version = "0.0.36", features = ["format"], optional = true }
 owl-xml-codec = { version = "0.0.32", optional = true }
 rdf-jsonld-codec = { version = "0.0.51", optional = true }
 rdf-n3-codec = { version = "0.0.16", optional = true }
@@ -95,9 +95,9 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"], o
 futures-util = { version = "0.3", default-features = false }
 # The reference registry and pool, and what it reads files with, for tests of
 # `scan_resolution` only.
-owl-functional-codec = "0.0.25"
-owl-ontology-pool = "0.0.18"
-owl-rdf-mapping = { version = "0.0.35", features = ["format"] }
+owl-functional-codec = { version = "0.0.27", features = ["format"] }
+owl-ontology-pool = "0.0.19"
+owl-rdf-mapping = { version = "0.0.36", features = ["format"] }
 rdf-turtle-codec = "0.0.61"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "process", "rt", "rt-multi-thread"] }

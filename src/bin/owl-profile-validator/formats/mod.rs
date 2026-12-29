@@ -1,10 +1,8 @@
-//! The formats that the tool reads: one file for each codec.
+//! The formats that the tool reads: those of the codecs, and
+//! one file for each codec that has none yet.
 
-mod functional;
 mod json_ld;
-mod manchester;
 mod n3;
-mod owl_json;
 mod owl_xml;
 mod rdf;
 mod rdf_xml;

@@ -74,7 +74,8 @@ Statements that are not OWL 2, one line for each `kind`.
 ## note
 
 Something worth knowing that changes no answer, in `message`. For example, two
-files that both claim to be the same ontology.
+files that both claim to be the same ontology, or a JSON-LD file with statements
+in named graphs, which are not part of the ontology.
 
 ## verdict
 

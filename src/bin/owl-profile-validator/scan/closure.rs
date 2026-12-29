@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use owl_ontology_pool::{DocumentDigest, SessionRegistry};
 use owl_structural_model::{
-    ImportIri, OntologyHandle, OntologyId, OntologyRegistry, RegistryError,
+    ImportIri, OntologyHandle, OntologyId, OntologyRegistry, PassedOver, RegistryDiagnostic,
+    RegistryError,
 };
 
 use crate::{
@@ -31,6 +32,15 @@ pub struct Closure {
     missing: Vec<MissingImport>,
     // bounded: one entry per ontology IRI declared by several documents.
     rivals: Vec<Rivals>,
+    // bounded: one entry per ontology document.
+    unread: Vec<Unread>,
+}
+
+/// A document that was not read completely.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    pub file: FileName,
+    pub passed_over: PassedOver,
 }
 
 /// Two documents that declare the same ontology and differ.
@@ -46,9 +56,26 @@ impl Closure {
         let mut documents: Vec<Handle> = Vec::new();
         // bounded: one entry per ontology document.
         let mut seen = HashSet::new();
+        let mut unread = Vec::new();
         for input in inputs {
             let root = ImportIri::new(input.source.location().iri().clone());
             let resolution = registry.resolve(&root).await.map_err(Failure::Closure)?;
+            for diagnostic in resolution.diagnostics() {
+                if let RegistryDiagnostic::PassedOver {
+                    ontology,
+                    passed_over,
+                } = diagnostic
+                {
+                    let one = Unread {
+                        file: FileName::at(ontology.source().location()),
+                        passed_over: *passed_over,
+                    };
+                    // Several inputs may import it.
+                    if !unread.contains(&one) {
+                        unread.push(one);
+                    }
+                }
+            }
             for component in resolution.graph().components_in_dependency_order() {
                 for handle in component.members() {
                     let stand_in = ImportLoader::is_stand_in(handle.source());
@@ -68,6 +95,7 @@ impl Closure {
             rivals: Self::rivals_of(&documents),
             documents,
             missing: registry.loader().missing(),
+            unread,
         })
     }
 
@@ -81,6 +109,11 @@ impl Closure {
 
     pub fn rivals(&self) -> &[Rivals] {
         &self.rivals
+    }
+
+    /// The documents that were not read completely.
+    pub fn unread(&self) -> &[Unread] {
+        &self.unread
     }
 
     fn rivals_of(documents: &[Handle]) -> Vec<Rivals> {

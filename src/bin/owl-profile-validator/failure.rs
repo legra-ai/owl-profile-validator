@@ -4,7 +4,10 @@ use std::{fmt, io, path::PathBuf};
 
 use owl_ontology_pool::{DocumentDigest, DocumentFailure, LoaderError};
 use owl_profile_validator::ClosureInputError;
-use owl_rdf_mapping::{LimitReached, MappingError};
+use owl_rdf_mapping::{
+    LimitReached, MappingError,
+    index::{IndexCodecError, IndexedReadError},
+};
 use owl_structural_model::{FormatError, FormatErrorKind, RegistryError};
 use thiserror::Error;
 
@@ -128,17 +131,19 @@ impl Failure {
         )
     }
 
-    /// Whether more memory would help: a limit on depth or on repetition stays
-    /// the same.
+    /// Whether more memory would help. Only the limits that `--memory` raises
+    /// are named: any other, also one that is added later, gets no advice.
     fn needs_memory(error: &FormatError) -> bool {
-        let cause = error.cause().and_then(|cause| cause.downcast_ref());
-        error.kind() == FormatErrorKind::Limit
-            && !matches!(
-                cause,
-                Some(MappingError::Limit(
-                    LimitReached::Depth(_) | LimitReached::RepeatedNodes
-                ))
-            )
+        let Some(cause) = error.cause() else {
+            return false;
+        };
+        matches!(
+            cause.downcast_ref(),
+            Some(MappingError::Limit(LimitReached::AxiomBytes(_)))
+        ) || matches!(
+            cause.downcast_ref::<IndexedReadError<IndexCodecError>>(),
+            Some(IndexedReadError::TermTooLarge { .. })
+        )
     }
 
     fn describe(error: &ClosureError) -> String {

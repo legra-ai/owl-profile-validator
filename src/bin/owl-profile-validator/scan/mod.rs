@@ -7,6 +7,6 @@ mod refusals;
 mod sink;
 
 pub use answers::{Answer, Answers, TargetAnswer};
-pub use closure::{Closure, Handle, Rivals};
+pub use closure::{Closure, Handle, Rivals, Unread};
 pub use driver::Scan;
 pub use refusals::{RefusalExample, RefusalGroup, Refusals};

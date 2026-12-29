@@ -6,6 +6,7 @@ mod exit_codes;
 mod human;
 mod imports;
 mod json;
+mod passed_over;
 mod streaming;
 mod support;
 mod syntaxes;

@@ -1,10 +1,12 @@
 //! All formats as one.
 
-use owl_rdf_mapping::{Limits, MappingRefusals};
+use owl_functional_codec::FunctionalFormat;
+use owl_json_codec::OwlJsonFormat;
+use owl_manchester_codec::ManchesterFormat;
+use owl_rdf_mapping::{Limits, MappingRefusals, RdfFormat as MappedFormat};
 
 use super::{
-    functional::FunctionalFormat, json_ld::JsonLdSource, manchester::ManchesterFormat,
-    n3::N3Source, owl_json::OwlJsonFormat, owl_xml::OwlXmlFormat, rdf::RdfFormat,
+    json_ld::JsonLdFormat, n3::N3Source, owl_xml::OwlXmlFormat, rdf::RdfFormat,
     rdf_xml::RdfXmlSource, rdfa::RdfaSource, turtle::TurtleSource,
 };
 
@@ -20,7 +22,7 @@ type OwlFormats = (
 type RdfFormats = (
     RdfFormat<TurtleSource>,
     RdfFormat<RdfXmlSource>,
-    RdfFormat<JsonLdSource>,
+    MappedFormat<JsonLdFormat>,
     RdfFormat<N3Source>,
     RdfFormat<RdfaSource>,
 );
@@ -40,7 +42,9 @@ impl SupportedFormats {
             (
                 RdfFormat::new(refusals.clone(), limits),
                 RdfFormat::new(refusals.clone(), limits),
-                RdfFormat::new(refusals.clone(), limits),
+                MappedFormat::new(JsonLdFormat)
+                    .with_refusals(refusals.clone())
+                    .with_limits(limits),
                 RdfFormat::new(refusals.clone(), limits),
                 RdfFormat::new(refusals.clone(), limits),
             ),
