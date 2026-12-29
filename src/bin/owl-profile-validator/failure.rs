@@ -4,7 +4,8 @@ use std::{fmt, io, path::PathBuf};
 
 use owl_ontology_pool::{DocumentDigest, DocumentFailure, LoaderError};
 use owl_profile_validator::ClosureInputError;
-use owl_structural_model::{FormatErrorKind, RegistryError};
+use owl_rdf_mapping::{LimitReached, MappingError};
+use owl_structural_model::{FormatError, FormatErrorKind, RegistryError};
 use thiserror::Error;
 
 use crate::{
@@ -127,6 +128,19 @@ impl Failure {
         )
     }
 
+    /// Whether more memory would help: a limit on depth or on repetition stays
+    /// the same.
+    fn needs_memory(error: &FormatError) -> bool {
+        let cause = error.cause().and_then(|cause| cause.downcast_ref());
+        error.kind() == FormatErrorKind::Limit
+            && !matches!(
+                cause,
+                Some(MappingError::Limit(
+                    LimitReached::Depth(_) | LimitReached::RepeatedNodes
+                ))
+            )
+    }
+
     fn describe(error: &ClosureError) -> String {
         match error {
             RegistryError::Source(error) => Self::describe_source(error),
@@ -170,6 +184,9 @@ impl Failure {
                 format!("{file} changed while it was being checked; run the check again")
             }
             FormatErrorKind::Source => format!("{file}: {error}"),
+            _ if Self::needs_memory(error) => {
+                format!("{file}: cannot be read: {error}; give more with --memory")
+            }
             _ => format!("{file}: cannot be read: {error}"),
         }
     }

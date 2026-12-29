@@ -7,7 +7,7 @@ mod rdf;
 #[path = "../../src/bin/owl-profile-validator/formats/turtle.rs"]
 mod turtle;
 
-use owl_rdf_mapping::MappingRefusals;
+use owl_rdf_mapping::{Limits, MappingRefusals};
 
 /// Functional-Style Syntax and Turtle.
 pub type Formats = (
@@ -18,6 +18,6 @@ pub type Formats = (
 pub fn formats() -> Formats {
     (
         functional::FunctionalFormat,
-        rdf::RdfFormat::new(MappingRefusals::Fail),
+        rdf::RdfFormat::new(MappingRefusals::Fail, Limits::default()),
     )
 }

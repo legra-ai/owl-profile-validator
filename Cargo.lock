@@ -766,9 +766,9 @@ dependencies = [
 
 [[package]]
 name = "owl-ontology-pool"
-version = "0.0.17"
+version = "0.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd9c2c12bc32394379752e383d788e9e2646c7371bbed9091bacbc23d516f1b1"
+checksum = "1261ddc4d14bef79c764c7c37f8f284881aa11496291b0d849de6714bcd4145e"
 dependencies = [
  "async-fs-io",
  "blake3",
@@ -815,9 +815,9 @@ dependencies = [
 
 [[package]]
 name = "owl-rdf-mapping"
-version = "0.0.33"
+version = "0.0.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e4c6ca955e3880f3d111e6596f77bf062b94c23a36a2dbabe194be19479c0be"
+checksum = "a4c8606defbdaf1499cd4763e7189de4a2a8c4ecb3b6690574dcdf1cdd136292"
 dependencies = [
  "async-fs-io",
  "blake3",

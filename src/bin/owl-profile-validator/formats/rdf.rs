@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 
 use futures_util::Stream;
 use iri_rfc3987::Iri;
-use owl_rdf_mapping::{MappedItems, MappingRefusals, RdfDocument};
+use owl_rdf_mapping::{Limits, MappedItems, MappingRefusals, RdfDocument};
 use owl_structural_model::{
     DeclarationContext, DeclarationFacts, DocumentBytes, DocumentSummary, DocumentSyntax,
     EntityKinds, FormatError, FormatInput, OntologyFormat, OntologyId, OpenedDocument,
@@ -31,14 +31,17 @@ pub trait TripleSource: Send + Sync {
 #[derive(Debug, Clone)]
 pub struct RdfFormat<T> {
     refusals: MappingRefusals,
+    limits: Limits,
     source: PhantomData<fn() -> T>,
 }
 
 impl<T> RdfFormat<T> {
-    /// `refusals` decides about statements that have no meaning in OWL 2.
-    pub const fn new(refusals: MappingRefusals) -> Self {
+    /// `refusals` decides about statements that have no meaning in OWL 2;
+    /// `limits` says how deep and how large one axiom may be.
+    pub const fn new(refusals: MappingRefusals, limits: Limits) -> Self {
         Self {
             refusals,
+            limits,
             source: PhantomData,
         }
     }
@@ -65,7 +68,7 @@ impl<T: TripleSource> OntologyFormat for RdfFormat<T> {
         D: DeclarationContext + 'static,
     {
         let triples = T::triples(&mut input).await?;
-        let document = RdfDocument::read(triples, input.location()).await?;
+        let document = RdfDocument::read_within(triples, input.location(), self.limits).await?;
         Ok(document.open(&self.refusals, declarations))
     }
 
@@ -74,7 +77,7 @@ impl<T: TripleSource> OntologyFormat for RdfFormat<T> {
         mut input: FormatInput<'_, S>,
     ) -> Result<DocumentSummary<DeclarationFacts>, FormatError> {
         let triples = T::triples(&mut input).await?;
-        let document = RdfDocument::read(triples, input.location()).await?;
+        let document = RdfDocument::read_within(triples, input.location(), self.limits).await?;
         Ok(document.into_summary())
     }
 

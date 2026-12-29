@@ -75,8 +75,8 @@ futures-util = { version = "0.3", default-features = false, optional = true }
 owl-functional-codec = { version = "0.0.25", optional = true }
 owl-json-codec = { version = "0.0.11", optional = true }
 owl-manchester-codec = { version = "0.0.30", optional = true }
-owl-ontology-pool = { version = "0.0.17", optional = true }
-owl-rdf-mapping = { version = "0.0.33", features = ["format"], optional = true }
+owl-ontology-pool = { version = "0.0.18", optional = true }
+owl-rdf-mapping = { version = "0.0.35", features = ["format"], optional = true }
 owl-xml-codec = { version = "0.0.32", optional = true }
 rdf-jsonld-codec = { version = "0.0.51", optional = true }
 rdf-n3-codec = { version = "0.0.16", optional = true }
@@ -96,8 +96,8 @@ futures-util = { version = "0.3", default-features = false }
 # The reference registry and pool, and what it reads files with, for tests of
 # `scan_resolution` only.
 owl-functional-codec = "0.0.25"
-owl-ontology-pool = "0.0.17"
-owl-rdf-mapping = { version = "0.0.33", features = ["format"] }
+owl-ontology-pool = "0.0.18"
+owl-rdf-mapping = { version = "0.0.35", features = ["format"] }
 rdf-turtle-codec = "0.0.61"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "process", "rt", "rt-multi-thread"] }
