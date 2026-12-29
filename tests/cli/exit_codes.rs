@@ -82,7 +82,10 @@ async fn an_input_that_does_not_parse_is_3() {
         ),
         ("prose.html", "not one ontology"),
         ("typo.omn", "cannot be read"),
-        ("typo.owj", "at byte 29"),
+        (
+            "typo.owj",
+            "cannot be read: line 1: E06, $.axioms[0]: unknown construct \"Clas\"",
+        ),
         ("typo.owjl", "cannot be read: line 2: E06, $: "),
         ("empty", "no ontology files here"),
     ] {
