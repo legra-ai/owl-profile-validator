@@ -816,9 +816,9 @@ dependencies = [
 
 [[package]]
 name = "owl-rdf-mapping"
-version = "0.0.39"
+version = "0.0.40"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24f55e8c48a3791b3f27487a390c82cf524ddfcd4080c2430b6f9469d9b88bee"
+checksum = "ec1350dd6408973e9413144043b00c1eef871bd0dbaab489906be3bd85df9942"
 dependencies = [
  "async-fs-io",
  "blake3",
@@ -993,9 +993,9 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rdf-jsonld-codec"
-version = "0.0.55"
+version = "0.0.56"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04ae41e0ee725cf50f3d94aaf1fe8491abc3c00d29f189c9558c9c332a65e7a6"
+checksum = "c351ab5c250c7357a77885a5ae0f98965ebf48fa12eef87d92e7642bcd9a1293"
 dependencies = [
  "borrow-or-share",
  "iri-rfc3987",

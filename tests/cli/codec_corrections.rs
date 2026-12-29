@@ -126,8 +126,21 @@ async fn a_statement_about_a_node_without_a_name_is_shown() {
         "<rdf:Description rdf:about=\"http://example.org/s#a\" xmlns=\"http://example.org/s#\">\
          <p><owl:Thing/></p></rdf:Description>\n</rdf:RDF>",
     );
+    let json_ld = r#"{
+  "@context": {"@vocab": "http://example.org/s#", "owl": "http://www.w3.org/2002/07/owl#"},
+  "@graph": [
+    {"@id": "http://example.org/s", "@type": "owl:Ontology"},
+    {"@id": "http://example.org/s#p", "@type": "owl:ObjectProperty"},
+    {"@id": "http://example.org/s#a", "p": {"@type": "owl:Thing"}}
+  ]
+}"#;
     let place = Workspace::new();
-    for (name, document) in [("s.ttl", turtle), ("s.n3", turtle), ("s.rdf", &rdf_xml)] {
+    for (name, document) in [
+        ("s.ttl", turtle),
+        ("s.n3", turtle),
+        ("s.rdf", &rdf_xml),
+        ("s.jsonld", json_ld),
+    ] {
         place.write(name, document).await;
         let run = place.run(&[name, "--format", "json"]).await;
         let shown = run.of_type("violation").iter().any(|found| {

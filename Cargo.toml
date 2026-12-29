@@ -82,9 +82,9 @@ owl-functional-codec = { version = "0.0.29", features = ["format"], optional = t
 owl-json-codec = { version = "0.0.17", features = ["format"], optional = true }
 owl-manchester-codec = { version = "0.0.34", features = ["format"], optional = true }
 owl-ontology-pool = { version = "0.0.22", optional = true }
-owl-rdf-mapping = { version = "0.0.39", features = ["format"], optional = true }
+owl-rdf-mapping = { version = "0.0.40", features = ["format"], optional = true }
 owl-xml-codec = { version = "0.0.35", optional = true }
-rdf-jsonld-codec = { version = "0.0.55", features = ["format"], optional = true }
+rdf-jsonld-codec = { version = "0.0.56", features = ["format"], optional = true }
 rdf-line-codec = { version = "0.0.41", features = ["format"], optional = true }
 rdf-n3-codec = { version = "0.0.19", features = ["format"], optional = true }
 rdf-rdfa-codec = { version = "0.0.32", features = ["format"], optional = true }
@@ -104,7 +104,7 @@ futures-util = { version = "0.3", default-features = false }
 # `scan_resolution` only.
 owl-functional-codec = { version = "0.0.29", features = ["format"] }
 owl-ontology-pool = "0.0.22"
-owl-rdf-mapping = { version = "0.0.39", features = ["format"] }
+owl-rdf-mapping = { version = "0.0.40", features = ["format"] }
 rdf-turtle-codec = { version = "0.0.66", features = ["format"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "process", "rt", "rt-multi-thread"] }
