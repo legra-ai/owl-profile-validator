@@ -12,11 +12,11 @@ publish = false
 [workspace]
 
 [dependencies]
-iri-rfc3987 = "0.3.26"
+iri-rfc3987 = "0.3.33"
 nix = { version = "0.32", default-features = false, features = ["resource"] }
 owl-profile-validator = { path = "../.." }
-owl-rdf-mapping = "0.0.40"
-owl-structural-model = "2.3.59"
+owl-rdf-mapping = "0.0.42"
+owl-structural-model = "2.3.62"
 quick-xml = "0.43"
 rdf-structural-model = "0.7.51"
 rdf-turtle-codec = "0.0.66"

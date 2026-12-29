@@ -14,7 +14,7 @@ use crate::{
     formats::SupportedFormats,
     imports::ImportLoader,
     input::{Inputs, SpooledInput},
-    memory::MemoryPlan,
+    memory::{MemoryPlan, MemoryShortage},
     place::FileName,
     report::{Report, Summary},
     scan::{Closure, Refusals, Scan},
@@ -128,6 +128,7 @@ impl Command {
             rivals: closure.rivals().to_vec(),
             unread: closure.unread().to_vec(),
             unreadable: registry.loader().unreadable().to_vec(),
+            shortage: MemoryShortage::of(&registry.pool().stats()),
             skipped: inputs.skipped().to_vec(),
         };
         self.report.finish(&summary).await?;
