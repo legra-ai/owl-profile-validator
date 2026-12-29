@@ -3,7 +3,7 @@
 use std::{sync::Arc, time::Instant};
 
 use owl_ontology_pool::{InProcessPool, SessionRegistry};
-use owl_rdf_mapping::MappingRefusals;
+use owl_rdf_mapping::{Limits, MappingRefusals};
 use owl_structural_model::{OntologyRegistry, RegistryError};
 use tokio::io::AsyncWriteExt;
 
@@ -14,7 +14,7 @@ use crate::{
     formats::SupportedFormats,
     imports::ImportLoader,
     input::{Inputs, SpooledInput},
-    memory::PoolBudget,
+    memory::MemoryPlan,
     place::FileName,
     report::{Report, Summary},
     scan::{Closure, Refusals, Scan},
@@ -85,12 +85,15 @@ impl Command {
                 return Err(file(std::io::ErrorKind::NotADirectory.into()));
             }
         }
-        let budget = PoolBudget::choose(args.memory)
+        let memory = MemoryPlan::choose(args.memory)
             .await
             .map_err(Failure::Memory)?;
         let inputs = Inputs::discover(&args.inputs, spooled).await?;
         let refusals = Arc::new(Refusals::default());
-        let formats = SupportedFormats::observing(&MappingRefusals::Observe(refusals.clone()));
+        let formats = SupportedFormats::observing(
+            &MappingRefusals::Observe(refusals.clone()),
+            Limits::within(memory.axiom()),
+        );
         let loader = ImportLoader::try_new(
             formats,
             inputs.files(),
@@ -99,7 +102,7 @@ impl Command {
         )
         .await
         .map_err(|error| Failure::Closure(RegistryError::Source(error)))?;
-        let registry = SessionRegistry::new(InProcessPool::new(budget), loader);
+        let registry = SessionRegistry::new(InProcessPool::new(memory.pool()), loader);
         let closure = Box::pin(Closure::resolve(&registry, inputs.files())).await?;
         let scan = Scan::new(&registry, &closure, &refusals, &mut self.report);
         let (verdicts, answers) = Box::pin(scan.run(args.target_set(), args.budget()))

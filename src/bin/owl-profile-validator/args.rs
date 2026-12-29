@@ -54,7 +54,8 @@ pub struct Args {
     #[arg(short, long = "search", value_name = "DIRECTORY")]
     pub searches: Vec<PathBuf>,
 
-    /// Memory for keeping decoded ontologies, for example 512M or 2G
+    /// Memory for ontologies, for example 512M or 2G: one half to keep them,
+    /// the other half is the most that one RDF axiom may take
     /// [default: an eighth of this machine's or container's, at most 256M].
     #[arg(long, value_name = "SIZE")]
     pub memory: Option<MemorySize>,

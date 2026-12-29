@@ -17,7 +17,6 @@ use tokio::sync::OnceCell;
 use super::{
     MissingImport, WhyMissing,
     catalogs::Catalogs,
-    declared::DeclaredIris,
     index::{DeclaredIndex, SearchPath},
     items::ImportItems,
 };
@@ -141,23 +140,6 @@ impl ImportLoader {
         )
     }
 
-    /// The better explanation when a file cannot be read: it may be data, with
-    /// nothing in it that says it is an ontology.
-    async fn explained(&self, source: &DocumentSource, error: LoaderError) -> LoaderError {
-        let (LoaderError::Format(_), Some(path)) = (&error, FileName::path_at(source.location()))
-        else {
-            return error;
-        };
-        match DeclaredIris::read(&path, source, &self.formats).await {
-            Ok(declared) if !declared.any() => LoaderError::Header {
-                location: Box::new(source.location().clone()),
-                reason: "nothing in the file says that it is an ontology",
-            },
-            // It is an ontology, or does not parse: the first error says why.
-            Ok(_) | Err(_) => error,
-        }
-    }
-
     fn header_of(source: &DocumentSource) -> OntologyHeader {
         let id = OntologyId::named(source.location().iri().clone());
         OntologyHeader::new(id, Vec::new())
@@ -207,10 +189,7 @@ impl OntologyLoader for ImportLoader {
             let facts = DeclarationFacts::new();
             return Ok(DocumentSummary::new(Self::header_of(source), facts));
         }
-        let summary = match self.local.summarize(source).await {
-            Ok(summary) => summary,
-            Err(error) => return Err(self.explained(source, error).await),
-        };
+        let summary = self.local.summarize(source).await?;
         let (header, facts) = summary.into_parts();
         let file = FileName::at(source.location());
         let mut notes = self.notes();

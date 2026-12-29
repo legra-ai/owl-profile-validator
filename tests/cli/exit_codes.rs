@@ -65,11 +65,16 @@ async fn an_input_that_does_not_parse_is_3() {
             "{\"owlJson\": \"1\", \"axioms\": [{\"Clas\": \"<u:C>\"}]}",
         )
         .await
+        .write("typo.owjl", "{\"owlJson\": \"1\"}\n{\"Clas\": \"<u:C>\"}\n")
+        .await
         .write("empty/readme.txt", "nothing here")
         .await;
     for (input, words) in [
         ("broken.ttl", "cannot be read"),
-        ("headless.ttl", "not one ontology"),
+        (
+            "headless.ttl",
+            "headless.ttl: not one ontology: the document must type one node owl:Ontology",
+        ),
         ("catalog.xml", "not a recognised ontology file"),
         (
             "rule.n3",
@@ -77,7 +82,8 @@ async fn an_input_that_does_not_parse_is_3() {
         ),
         ("prose.html", "not one ontology"),
         ("typo.omn", "cannot be read"),
-        ("typo.owj", "cannot be read"),
+        ("typo.owj", "at byte 29"),
+        ("typo.owjl", "cannot be read: line 2: E06, $: "),
         ("empty", "no ontology files here"),
     ] {
         let run = place.run(&[input]).await;
@@ -109,6 +115,33 @@ async fn statements_that_are_not_owl_are_3_unless_a_violation_settles_it() {
         "http://example.org/o#undeclared"
     );
     assert_eq!(place.run(&["o.ttl", "-t", "el"]).await.code, Some(1));
+}
+
+/// An axiom that needs more than half of the memory is named as the reason,
+/// with the option that helps. It is never left out.
+#[tokio::test]
+async fn an_axiom_beyond_the_memory_is_3_and_more_memory_reads_it() {
+    let place = Workspace::new();
+    let classes: String = (0..2000).map(|it| format!(" :C{it}")).collect();
+    let turtle = format!(
+        "@prefix : <http://example.org/o#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+<http://example.org/o> a owl:Ontology .
+:A a owl:Class ; owl:equivalentClass [ a owl:Class ; owl:unionOf ({classes} ) ] .
+"
+    );
+    place.write("o.ttl", &turtle).await;
+    let run = place.run(&["o.ttl", "--memory", "2M"]).await;
+    assert_eq!(run.code, Some(3), "{}", run.stdout);
+    let words = "o.ttl: cannot be read: the axiom takes more than 1048576 bytes";
+    assert!(run.stderr.contains(words), "{}", run.stderr);
+    assert!(run.stderr.contains("give more with --memory"));
+
+    let run = place
+        .run(&["o.ttl", "--memory", "16M", "--format", "json"])
+        .await;
+    assert!(run.stderr.is_empty(), "{}", run.stderr);
+    assert_eq!(run.of_type("verdict").len(), 4, "{}", run.stdout);
 }
 
 #[tokio::test]

@@ -35,11 +35,6 @@ impl DeclaredIris {
         formats.name(input).await.map(Self)
     }
 
-    /// Whether the file says it is an ontology at all.
-    pub const fn any(&self) -> bool {
-        self.0.is_some()
-    }
-
     /// The IRIs an import may use for the file.
     pub fn iris(&self) -> impl Iterator<Item = &Iri<String>> {
         self.0

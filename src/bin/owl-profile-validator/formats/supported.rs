@@ -1,6 +1,6 @@
 //! All formats as one.
 
-use owl_rdf_mapping::MappingRefusals;
+use owl_rdf_mapping::{Limits, MappingRefusals};
 
 use super::{
     functional::FunctionalFormat, json_ld::JsonLdSource, manchester::ManchesterFormat,
@@ -33,16 +33,16 @@ pub struct SupportedFormats;
 
 impl SupportedFormats {
     /// Every format; `refusals` decides about RDF statements that have no
-    /// meaning in OWL 2.
-    pub fn observing(refusals: &MappingRefusals) -> Formats {
+    /// meaning in OWL 2, and `limits` says how large an RDF axiom may be.
+    pub fn observing(refusals: &MappingRefusals, limits: Limits) -> Formats {
         (
             OwlFormats::default(),
             (
-                RdfFormat::new(refusals.clone()),
-                RdfFormat::new(refusals.clone()),
-                RdfFormat::new(refusals.clone()),
-                RdfFormat::new(refusals.clone()),
-                RdfFormat::new(refusals.clone()),
+                RdfFormat::new(refusals.clone(), limits),
+                RdfFormat::new(refusals.clone(), limits),
+                RdfFormat::new(refusals.clone(), limits),
+                RdfFormat::new(refusals.clone(), limits),
+                RdfFormat::new(refusals.clone(), limits),
             ),
         )
     }

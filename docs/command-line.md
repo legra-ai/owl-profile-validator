@@ -133,7 +133,7 @@ declared.
 | `--format json` | Write [JSON](json-output.md) for other programs. |
 | `--catalog FILE` | Use this XML catalog. Repeatable. |
 | `--search DIRECTORY` | Look for imports here. Repeatable. |
-| `--memory SIZE` | Memory for keeping ontologies loaded, such as `512M`. By default an eighth of what your computer or container has, at most 256 MB. |
+| `--memory SIZE` | Memory for ontologies, such as `512M`. One half keeps them loaded, the other half is the most that one RDF axiom may take while it is read. By default an eighth of what your computer or container has, at most 256 MB. |
 | `--work-limit STEPS` | Give up on a whole-ontology rule after this many steps. |
 | `--help`, `--version` | |
 

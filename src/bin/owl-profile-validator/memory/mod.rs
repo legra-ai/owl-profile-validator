@@ -1,8 +1,8 @@
-//! How much memory the pool of decoded ontologies may use.
+//! How much memory a run may use, and for what.
 
 #[cfg(target_os = "linux")]
 mod cgroup;
-mod pool_budget;
+mod plan;
 mod system;
 
-pub use pool_budget::PoolBudget;
+pub use plan::MemoryPlan;
