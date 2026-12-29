@@ -68,3 +68,42 @@ async fn an_ontology_in_a_named_graph_only_is_3_with_the_reason() {
     let words = "1 statement in a named graph was not read";
     assert!(run.stderr.contains(words), "{}", run.stderr);
 }
+
+/// A misspelt term of a context gives no statement, and nothing else tells.
+#[tokio::test]
+async fn members_that_the_context_does_not_map_give_a_note_with_the_first_line() {
+    let place = Workspace::new();
+    let text = r#"{
+  "@context": {"owl": "http://www.w3.org/2002/07/owl#"},
+  "@graph": [
+    {"@id": "http://example.org/s", "@type": "owl:Ontology"},
+    {"@id": "http://example.org/s#C", "@type": "owl:Class",
+     "subclassOf": {"@id": "http://example.org/s#D"}}
+  ]
+}
+"#;
+    place.write("s.jsonld", text).await;
+    let run = place.run(&["s.jsonld"]).await;
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    let note = run.stdout.lines().find(|line| line.starts_with("Note: "));
+    let note = note.expect("a note");
+    assert!(note.contains("1 member"), "{note}");
+    assert!(note.contains("line 6"), "{note}");
+    assert!(!note.contains("default graph"), "{note}");
+}
+
+/// JSON-LD in a page is not RDFa.
+#[tokio::test]
+async fn a_script_with_json_ld_in_a_page_gives_a_note() {
+    let place = Workspace::new();
+    let page = r#"<!DOCTYPE html>
+<html prefix="owl: http://www.w3.org/2002/07/owl#">
+<head><title>S</title><script type="application/ld+json">{}</script></head>
+<body><p about="http://example.org/s" typeof="owl:Ontology">S</p></body>
+</html>
+"#;
+    place.write("s.html", page).await;
+    let run = place.run(&["s.html"]).await;
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    assert!(run.stdout.contains("JSON-LD"), "{}", run.stdout);
+}

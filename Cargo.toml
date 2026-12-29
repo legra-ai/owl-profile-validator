@@ -35,6 +35,7 @@ cli = [
     "dep:owl-rdf-mapping",
     "dep:owl-xml-codec",
     "dep:rdf-jsonld-codec",
+    "dep:rdf-line-codec",
     "dep:rdf-n3-codec",
     "dep:rdf-rdfa-codec",
     "dep:rdf-turtle-codec",
@@ -65,7 +66,7 @@ disabled-strategies = ["quick-install", "compile"]
 [dependencies]
 futures-core = "0.3"
 iri-rfc3987 = "0.3.26"
-owl-structural-model = "2.3.54"
+owl-structural-model = "2.3.57"
 rdf-reasoning = "2.23.29"
 rdf-structural-model = "0.7.46"
 
@@ -73,16 +74,17 @@ rdf-structural-model = "0.7.46"
 clap = { version = "4.6", features = ["derive", "wrap_help"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
 owl-functional-codec = { version = "0.0.27", features = ["format"], optional = true }
-owl-json-codec = { version = "0.0.12", features = ["format"], optional = true }
+owl-json-codec = { version = "0.0.13", features = ["format"], optional = true }
 owl-manchester-codec = { version = "0.0.32", features = ["format"], optional = true }
-owl-ontology-pool = { version = "0.0.19", optional = true }
-owl-rdf-mapping = { version = "0.0.36", features = ["format"], optional = true }
+owl-ontology-pool = { version = "0.0.20", optional = true }
+owl-rdf-mapping = { version = "0.0.37", features = ["format"], optional = true }
 owl-xml-codec = { version = "0.0.32", optional = true }
-rdf-jsonld-codec = { version = "0.0.51", optional = true }
-rdf-n3-codec = { version = "0.0.16", optional = true }
-rdf-rdfa-codec = { version = "0.0.30", optional = true }
-rdf-turtle-codec = { version = "0.0.61", optional = true }
-rdf-xml-codec = { version = "0.0.54", optional = true }
+rdf-jsonld-codec = { version = "0.0.53", features = ["format"], optional = true }
+rdf-line-codec = { version = "0.0.41", features = ["format"], optional = true }
+rdf-n3-codec = { version = "0.0.17", features = ["format"], optional = true }
+rdf-rdfa-codec = { version = "0.0.31", features = ["format"], optional = true }
+rdf-turtle-codec = { version = "0.0.63", features = ["format"], optional = true }
+rdf-xml-codec = { version = "0.0.55", features = ["format"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 thiserror = { version = "2", optional = true }
@@ -96,8 +98,8 @@ futures-util = { version = "0.3", default-features = false }
 # The reference registry and pool, and what it reads files with, for tests of
 # `scan_resolution` only.
 owl-functional-codec = { version = "0.0.27", features = ["format"] }
-owl-ontology-pool = "0.0.19"
-owl-rdf-mapping = { version = "0.0.36", features = ["format"] }
-rdf-turtle-codec = "0.0.61"
+owl-ontology-pool = "0.0.20"
+owl-rdf-mapping = { version = "0.0.37", features = ["format"] }
+rdf-turtle-codec = { version = "0.0.63", features = ["format"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "process", "rt", "rt-multi-thread"] }

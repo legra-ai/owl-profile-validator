@@ -139,6 +139,20 @@ async fn standard_input_is_read_in_any_syntax() {
     );
 }
 
+/// The resource has no name, so it is a blank node of this page.
+#[tokio::test]
+async fn a_page_can_have_a_resource_without_a_name() {
+    let place = Workspace::new();
+    let page = HTML.replace(
+        "</html>",
+        "<p about=\"http://example.org/s\" rel=\"rdfs:seeAlso\"><b typeof=\"owl:Thing\">It</b>\n</html>",
+    );
+    place.write("s.html", &page).await;
+    let run = place.run(&["s.html", "--format", "json"]).await;
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    assert_eq!(run.outcome("dl"), "fits", "{}", run.stdout);
+}
+
 /// Most pages next to an ontology are its documentation.
 #[tokio::test]
 async fn a_page_is_read_only_when_it_is_named() {

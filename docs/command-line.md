@@ -76,9 +76,9 @@ An RDF file has to say that it is an ontology, with a statement such as
 | --- | --- | --- |
 | Turtle, N-Triples | `.ttl`, `.nt` | |
 | RDF/XML | `.rdf`, `.rdfs`, `.owl`, `.xml` | |
-| JSON-LD | `.jsonld` | A context has to be in the file: the tool never uses the network. Only the default graph is the ontology; a note says how many statements of named graphs were not read. |
+| JSON-LD | `.jsonld` | A context has to be in the file: the tool never uses the network. Only the default graph is the ontology. A note says how many statements of named graphs were not read, and how many members have no meaning because the context does not map them. |
 | Notation3 | `.n3` | A file with formulas, rules or variables is refused: OWL 2 gives them no meaning. |
-| RDFa | `.html`, `.htm`, `.xhtml` | Only when you name the page. JSON-LD inside the page is not read. |
+| RDFa | `.html`, `.htm`, `.xhtml` | Only when you name the page. JSON-LD inside the page is not read, and a note says so. |
 | OWL functional syntax | `.ofn`, `.fss` | |
 | OWL/XML | `.owx`, `.owl`, `.xml` | |
 | Manchester syntax | `.omn` | Also the forms outside the standard's grammar that Protégé and ROBOT write. A property has to be declared in the file or in an import that is found. |
@@ -107,6 +107,9 @@ When an import is not found, the tool names it, says which file asked for it,
 and still checks the rest. It then never says that a profile fits, because the
 missing part could break a rule. It still says "does not fit" when a statement
 breaks a rule that no import can mend.
+
+An OWL/JSON file can state where copies of its imports are. The tool names those
+places when an import is not found, and doesn't open them.
 
 ## What the results mean
 
