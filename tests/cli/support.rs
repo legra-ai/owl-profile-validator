@@ -73,7 +73,7 @@ impl Workspace {
 
     /// The tool, to be run in this directory.
     pub fn command(&self, arguments: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_owl-profile-validator"));
+        let mut command = Self::program();
         command
             .args(arguments)
             .current_dir(self.path())
@@ -83,6 +83,20 @@ impl Workspace {
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         command
+    }
+
+    /// The program, with the stack that Windows gives a main thread: 1 MiB.
+    #[cfg(unix)]
+    fn program() -> Command {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", r#"ulimit -S -s 1024 && exec "$0" "$@""#]);
+        command.arg(env!("CARGO_BIN_EXE_owl-profile-validator"));
+        command
+    }
+
+    #[cfg(not(unix))]
+    fn program() -> Command {
+        Command::new(env!("CARGO_BIN_EXE_owl-profile-validator"))
     }
 
     pub async fn run(&self, arguments: &[&str]) -> Run {
