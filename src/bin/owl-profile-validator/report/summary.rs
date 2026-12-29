@@ -9,7 +9,7 @@ use crate::{
     exit::ExitStatus,
     imports::MissingImport,
     place::FileName,
-    scan::{Answers, RefusalGroup, Rivals},
+    scan::{Answers, RefusalGroup, Rivals, Unread},
 };
 
 /// What is known once a scan has ended.
@@ -33,6 +33,8 @@ pub struct Summary {
     pub refusals: BTreeMap<RefusalKind, RefusalGroup>,
     // bounded: one entry per ontology IRI declared by several documents.
     pub rivals: Vec<Rivals>,
+    // bounded: one entry per document that was not read completely.
+    pub unread: Vec<Unread>,
     // bounded: one entry per file searched for imports.
     pub unreadable: Vec<PathBuf>,
     // bounded: one entry per file passed over in a named directory.
@@ -53,6 +55,14 @@ impl Summary {
                 rivals.files[0], rivals.files[1], rivals.ontology
             )
         });
+        let unread = self.unread.iter().map(|one| {
+            let why = if one.passed_over.named_graph_statements > 0 {
+                " An ontology is in the default graph."
+            } else {
+                ""
+            };
+            format!("{}: {}.{why}", one.file, one.passed_over)
+        });
         let skipped = self.skipped.iter().map(|path| {
             format!(
                 "{} was passed over: it is not an ontology.",
@@ -70,6 +80,6 @@ impl Summary {
                     FileName::of(path)
                 )
             });
-        rivals.chain(skipped).chain(unreadable)
+        rivals.chain(unread).chain(skipped).chain(unreadable)
     }
 }
