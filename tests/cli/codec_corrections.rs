@@ -110,3 +110,31 @@ async fn an_abbreviated_iri_may_be_a_prefix_alone() {
     let document = owl_xml("", "abbreviatedIRI=\"ex:\"");
     finds("s.owx", document.as_bytes(), "http://example.org/s#p").await;
 }
+
+/// The label of a node without a name can be written in the functional syntax,
+/// so the report shows the statement.
+#[tokio::test]
+async fn a_statement_about_a_node_without_a_name_is_shown() {
+    let turtle = "@prefix : <http://example.org/s#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+<http://example.org/s> a owl:Ontology .
+:p a owl:ObjectProperty .
+:a :p [ a owl:Thing ] .
+";
+    let rdf_xml = rdf_xml("", "http://example.org/s#p").replace(
+        "</rdf:RDF>",
+        "<rdf:Description rdf:about=\"http://example.org/s#a\" xmlns=\"http://example.org/s#\">\
+         <p><owl:Thing/></p></rdf:Description>\n</rdf:RDF>",
+    );
+    let place = Workspace::new();
+    for (name, document) in [("s.ttl", turtle), ("s.n3", turtle), ("s.rdf", &rdf_xml)] {
+        place.write(name, document).await;
+        let run = place.run(&[name, "--format", "json"]).await;
+        let shown = run.of_type("violation").iter().any(|found| {
+            let statement = found["statement"].as_str().unwrap_or_default();
+            statement.starts_with("ObjectPropertyAssertion(") && statement.contains(" _:")
+        });
+        assert!(shown, "{name}: {}{}", run.stdout, run.stderr);
+        assert!(!run.stdout.contains("statement_omitted"), "{}", run.stdout);
+    }
+}
