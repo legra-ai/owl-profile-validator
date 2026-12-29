@@ -2,7 +2,8 @@
 
 use std::{sync::Arc, time::Instant};
 
-use owl_ontology_pool::{InProcessPool, LocalLoader, MappingRefusals, SessionRegistry};
+use owl_ontology_pool::{InProcessPool, SessionRegistry};
+use owl_rdf_mapping::MappingRefusals;
 use owl_structural_model::{OntologyRegistry, RegistryError};
 use tokio::io::AsyncWriteExt;
 
@@ -10,6 +11,7 @@ use crate::{
     args::{Args, InputPath},
     exit::ExitStatus,
     failure::Failure,
+    formats::SupportedFormats,
     imports::ImportLoader,
     input::{Inputs, SpooledInput},
     memory::PoolBudget,
@@ -88,17 +90,21 @@ impl Command {
             .map_err(Failure::Memory)?;
         let inputs = Inputs::discover(&args.inputs, spooled).await?;
         let refusals = Arc::new(Refusals::default());
-        let local = LocalLoader::builder()
-            .mapping_refusals(MappingRefusals::Observe(refusals.clone()))
-            .build();
-        let loader =
-            ImportLoader::try_new(local, inputs.files(), &args.catalogs, args.searches.clone())
-                .await
-                .map_err(|error| Failure::Closure(RegistryError::Source(error)))?;
+        let formats = SupportedFormats::observing(&MappingRefusals::Observe(refusals.clone()));
+        let loader = ImportLoader::try_new(
+            formats,
+            inputs.files(),
+            &args.catalogs,
+            args.searches.clone(),
+        )
+        .await
+        .map_err(|error| Failure::Closure(RegistryError::Source(error)))?;
         let registry = SessionRegistry::new(InProcessPool::new(budget), loader);
         let closure = Box::pin(Closure::resolve(&registry, inputs.files())).await?;
         let scan = Scan::new(&registry, &closure, &refusals, &mut self.report);
-        let (verdicts, answers) = Box::pin(scan.run(args.target_set(), args.budget())).await?;
+        let (verdicts, answers) = Box::pin(scan.run(args.target_set(), args.budget()))
+            .await
+            .map_err(|failure| failure.within(&closure))?;
         let required = args.required();
         let status = answers.status(required);
         let summary = Summary {

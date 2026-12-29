@@ -211,8 +211,10 @@ This library does not open files. Two companion crates do, and the scan can
 read straight from them:
 
 - [`owl-ontology-pool`](https://crates.io/crates/owl-ontology-pool) finds an
-  ontology's file, finds the files of everything it imports, and reads them
-  (Functional-Style Syntax, OWL/XML, RDF/XML, Turtle, N-Triples, JSON-LD).
+  ontology's file, finds the files of everything it imports, and reads them.
+  You choose the codecs for the file formats you want and pass them in as
+  [formats](https://legra-ai.github.io/owl-ontology-pool/formats/); that page has
+  one to copy for each kind of codec.
 - A **registry** works out which files belong to the imports closure. A
   **pool** holds what has been read, within a memory budget you set. When the
   budget is full, the pool drops an ontology it is not using and reads it
@@ -227,16 +229,18 @@ use owl_ontology_pool::{InProcessPool, LocalLoader, MemoryBudget, SessionRegistr
 use owl_profile_validator::{
     CheckBudget, DiscardViolations, MembershipScan, Profile, Target, Verdict,
 };
-use owl_structural_model::{ImportIri, OntologyRegistry};
+use owl_structural_model::{ImportIri, OntologyFormat, OntologyRegistry};
 
 /// Is the ontology named `root`, found under `directory`, in OWL 2 EL?
-async fn is_it_el(
+/// `formats` is one format, or several as a tuple.
+async fn is_it_el<F: OntologyFormat + Clone + 'static>(
     directory: &std::path::Path,
     root: ImportIri,
+    formats: F,
 ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
     // One pool for the program; at most 256 MiB of ontologies in memory.
     let pool = InProcessPool::new(MemoryBudget::mebibytes(256));
-    let loader = LocalLoader::builder().directory(directory).build();
+    let loader = LocalLoader::reading(formats).directory(directory).build();
     let registry = SessionRegistry::builder(pool, loader).build();
 
     // Find the root's file and the files of everything it imports.

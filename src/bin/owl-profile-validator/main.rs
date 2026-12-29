@@ -16,6 +16,7 @@ mod args;
 mod command;
 mod exit;
 mod failure;
+mod formats;
 mod imports;
 mod input;
 mod memory;

@@ -5,11 +5,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use owl_ontology_pool::{FileLocation, LoaderError, LocalLoader};
+use owl_ontology_pool::{FileLocation, LoaderError};
 use owl_structural_model::{DocumentSource, ImportIri};
 
 use super::{declared::DeclaredIris, missing::WhyMissing};
-use crate::input::{Depth, InputFile, OntologyFiles, RecognizedSyntax, SyntaxError};
+use crate::{
+    formats::Formats,
+    input::{Depth, InputFile, OntologyFiles, RecognizedSyntax, SyntaxError},
+};
 
 /// Where to look for imported ontologies.
 #[derive(Debug)]
@@ -64,6 +67,10 @@ impl SearchPath {
     }
 }
 
+/// The name of the ontology in a file could not be read. The report names the
+/// file only.
+struct Unreadable;
+
 /// The files of a [`SearchPath`] by the IRIs they declare. Built the first
 /// time a catalog does not answer.
 #[derive(Debug, Default)]
@@ -77,12 +84,12 @@ pub struct DeclaredIndex {
 impl DeclaredIndex {
     /// Read the header of every file on `path`. A file that cannot be read
     /// declares nothing: it is no part of the closure unless imported.
-    pub async fn build(path: &SearchPath, loader: &LocalLoader) -> Result<Self, LoaderError> {
+    pub async fn build(path: &SearchPath, formats: &Formats) -> Result<Self, LoaderError> {
         let mut index = Self::default();
         for file in path.files().await? {
-            match index.add(&file, path, loader).await {
+            match index.add(&file, path, formats).await {
                 Ok(()) => {}
-                Err(_) => index.unreadable.push(file),
+                Err(Unreadable) => index.unreadable.push(file),
             }
         }
         Ok(index)
@@ -92,23 +99,28 @@ impl DeclaredIndex {
         &mut self,
         file: &Path,
         path: &SearchPath,
-        loader: &LocalLoader,
-    ) -> Result<(), LoaderError> {
+        formats: &Formats,
+    ) -> Result<(), Unreadable> {
         let source = match path.input_at(file) {
             Some(input) => input.source.clone(),
             None => match RecognizedSyntax::of(file).await {
                 Ok(syntax) => {
-                    DocumentSource::new(FileLocation::try_from_path(file)?.location()?, syntax)
+                    let location = FileLocation::try_from_path(file)
+                        .and_then(|file| file.location())
+                        .map_err(|_| Unreadable)?;
+                    DocumentSource::new(location, syntax)
                 }
                 // Not an ontology at all, such as an XML catalog.
                 Err(SyntaxError::Unknown(_)) => return Ok(()),
-                Err(error) => return Err(error.into()),
+                Err(SyntaxError::Io(..)) => return Err(Unreadable),
             },
         };
-        let declared = DeclaredIris::read(file, &source, loader).await?;
+        let declared = DeclaredIris::read(file, &source, formats)
+            .await
+            .map_err(|_| Unreadable)?;
         for iri in declared.iris() {
             self.files
-                .entry(iri.to_owned())
+                .entry(iri.as_str().to_owned())
                 .or_default()
                 .push((file.to_path_buf(), source.clone()));
         }

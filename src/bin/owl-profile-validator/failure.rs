@@ -1,13 +1,16 @@
 //! Why a run ended without an answer.
 
-use std::{io, path::PathBuf};
+use std::{fmt, io, path::PathBuf};
 
-use owl_ontology_pool::{DocumentDigest, LoaderError};
+use owl_ontology_pool::{DocumentDigest, DocumentFailure, LoaderError};
 use owl_profile_validator::ClosureInputError;
-use owl_structural_model::{DocumentLocation, DocumentSyntax, RegistryError};
+use owl_structural_model::{FormatErrorKind, RegistryError};
 use thiserror::Error;
 
-use crate::{exit::ExitStatus, input::Unsniffable, place::FileName, report::OutputError};
+use crate::{
+    exit::ExitStatus, imports::MissingImport, input::Unsniffable, place::FileName,
+    report::OutputError, scan::Closure,
+};
 
 /// The registry error of this tool's loader.
 pub type ClosureError = RegistryError<LoaderError, DocumentDigest>;
@@ -27,7 +30,7 @@ pub enum Failure {
     StandardInput(#[source] io::Error),
     /// A directory without a single ontology file.
     #[error(
-        "{}: no ontology files here (looked for .ttl, .nt, .rdf, .rdfs, .owl, .xml, .jsonld, .ofn, .fss and .owx)",
+        "{}: no ontology files here (looked for .ttl, .nt, .n3, .rdf, .rdfs, .owl, .xml, .jsonld, .ofn, .fss, .owx, .omn, .owj and .owjl; name an HTML page to have it read)",
         FileName::of(.0)
     )]
     EmptyDirectory(PathBuf),
@@ -37,6 +40,18 @@ pub enum Failure {
     /// Loading the closure.
     #[error("{}", Self::describe(.0))]
     Closure(#[source] ClosureError),
+    /// A document could not be read while some of its imports are missing.
+    /// Manchester syntax needs them to tell what a property is.
+    #[error(
+        "{failure}. The reason may be that these imports were not found: {}",
+        Self::names(missing)
+    )]
+    Incomplete {
+        #[source]
+        failure: Box<Self>,
+        // bounded: one entry per missing import.
+        missing: Vec<MissingImport>,
+    },
     /// The scan rejected the order of its input: a defect of this tool.
     #[error("internal error, please report it: {0}")]
     Protocol(#[from] ClosureInputError),
@@ -53,17 +68,23 @@ pub enum Failure {
 
 impl Failure {
     /// The exit status of the failure.
-    pub const fn status(&self) -> ExitStatus {
+    pub fn status(&self) -> ExitStatus {
         match self {
             Self::File { .. } | Self::StandardInput(_) | Self::Output(_) | Self::Memory(_) => {
                 ExitStatus::Io
             }
             Self::Interrupted => ExitStatus::Interrupted,
+            Self::Incomplete { failure, .. } => failure.status(),
             Self::Closure(RegistryError::Source(LoaderError::Io { .. }))
             | Self::Closure(RegistryError::ContentChanged { .. })
             | Self::Closure(RegistryError::Pool(_))
             | Self::Closure(RegistryError::Thrashing { .. })
             | Self::Protocol(_) => ExitStatus::Io,
+            Self::Closure(RegistryError::Source(LoaderError::Format(failure)))
+                if Self::is_about_the_file(failure) =>
+            {
+                ExitStatus::Io
+            }
             Self::EmptyDirectory(_) | Self::Syntax(_) | Self::Closure(_) => ExitStatus::Unreadable,
         }
     }
@@ -71,6 +92,39 @@ impl Failure {
     /// Whether the reader of the output went away, which needs no message.
     pub const fn is_closed_output(&self) -> bool {
         matches!(self, Self::Output(OutputError::Closed))
+    }
+
+    /// The same failure, with the imports that `closure` misses if they may be
+    /// its reason.
+    pub fn within(self, closure: &Closure) -> Self {
+        let missing = closure.missing();
+        match &self {
+            Self::Closure(RegistryError::Source(LoaderError::Format(failure)))
+                if !missing.is_empty() && failure.error().kind() == FormatErrorKind::Decode =>
+            {
+                Self::Incomplete {
+                    failure: Box::new(self),
+                    missing: missing.to_vec(),
+                }
+            }
+            _ => self,
+        }
+    }
+
+    fn names(missing: &[MissingImport]) -> String {
+        let names: Vec<_> = missing
+            .iter()
+            .map(|missing| format!("<{}>", missing.import.iri()))
+            .collect();
+        names.join(", ")
+    }
+
+    /// Whether the file failed, and not what is written in it.
+    fn is_about_the_file(failure: &DocumentFailure) -> bool {
+        matches!(
+            failure.error().kind(),
+            FormatErrorKind::Source | FormatErrorKind::Changed
+        )
     }
 
     fn describe(error: &ClosureError) -> String {
@@ -91,23 +145,32 @@ impl Failure {
     }
 
     fn describe_source(error: &LoaderError) -> String {
-        let at = |location: &DocumentLocation| FileName::at(location);
         match error {
             LoaderError::Io { path, source } => format!("{}: {source}", FileName::of(path)),
-            LoaderError::Header { location, reason } => format!(
-                "{}: not one ontology: {reason}. Add a statement such as \
-                 `<http://example.org/my-ontology> a owl:Ontology .`",
-                at(location)
-            ),
-            LoaderError::Decode { location, source } => {
-                format!("{}: cannot be read: {source}", at(location))
+            LoaderError::Header { location, reason } => {
+                Self::describe_header(&FileName::at(location), reason)
             }
-            LoaderError::UnsupportedSyntax(DocumentSyntax::Manchester) => {
-                "Manchester syntax (.omn) is not supported; save the ontology as Turtle, RDF/XML, \
-                 OWL/XML or functional syntax"
-                    .to_owned()
-            }
+            LoaderError::Format(failure) => Self::describe_failure(failure),
             other => other.to_string(),
+        }
+    }
+
+    fn describe_header(file: &FileName, reason: impl fmt::Display) -> String {
+        format!(
+            "{file}: not one ontology: {reason}. In RDF, one statement such as \
+             `<http://example.org/my-ontology> a owl:Ontology .` says that the file is one"
+        )
+    }
+
+    fn describe_failure(failure: &DocumentFailure) -> String {
+        let (file, error) = (FileName::at(failure.location()), failure.error());
+        match error.kind() {
+            FormatErrorKind::Header => Self::describe_header(&file, error),
+            FormatErrorKind::Changed => {
+                format!("{file} changed while it was being checked; run the check again")
+            }
+            FormatErrorKind::Source => format!("{file}: {error}"),
+            _ => format!("{file}: cannot be read: {error}"),
         }
     }
 }

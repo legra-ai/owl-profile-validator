@@ -22,6 +22,7 @@ use super::{
     items::ImportItems,
 };
 use crate::{
+    formats::Formats,
     input::{InputFile, RecognizedSyntax},
     place::FileName,
 };
@@ -34,7 +35,8 @@ use crate::{
 /// import and still reports the violations that do not depend on them.
 #[derive(Debug)]
 pub struct ImportLoader {
-    local: LocalLoader,
+    local: LocalLoader<Formats>,
+    formats: Formats,
     catalogs: Catalogs,
     path: SearchPath,
     index: OnceCell<DeclaredIndex>,
@@ -51,15 +53,16 @@ struct Notes {
 }
 
 impl ImportLoader {
-    /// A loader that decodes with `local`.
+    /// A loader that decodes with `formats`.
     pub async fn try_new(
-        local: LocalLoader,
+        formats: Formats,
         inputs: &[InputFile],
         catalogs: &[PathBuf],
         searches: Vec<PathBuf>,
     ) -> Result<Self, LoaderError> {
         Ok(Self {
-            local,
+            local: LocalLoader::reading(formats.clone()).build(),
+            formats,
             catalogs: Catalogs::load(catalogs, inputs).await?,
             path: SearchPath::new(inputs.to_vec(), searches),
             index: OnceCell::new(),
@@ -101,7 +104,7 @@ impl ImportLoader {
         }
         let index = self
             .index
-            .get_or_try_init(|| DeclaredIndex::build(&self.path, &self.local))
+            .get_or_try_init(|| DeclaredIndex::build(&self.path, &self.formats))
             .await?;
         Ok(index.find(import, &self.path))
     }
@@ -138,17 +141,14 @@ impl ImportLoader {
         )
     }
 
-    /// The better explanation when an RDF file does not decode: it may be
-    /// data, with nothing in it that says it is an ontology.
+    /// The better explanation when a file cannot be read: it may be data, with
+    /// nothing in it that says it is an ontology.
     async fn explained(&self, source: &DocumentSource, error: LoaderError) -> LoaderError {
-        let (LoaderError::Decode { .. }, true, Some(path)) = (
-            &error,
-            source.syntax().is_rdf(),
-            FileName::path_at(source.location()),
-        ) else {
+        let (LoaderError::Format(_), Some(path)) = (&error, FileName::path_at(source.location()))
+        else {
             return error;
         };
-        match DeclaredIris::read(&path, source, &self.local).await {
+        match DeclaredIris::read(&path, source, &self.formats).await {
             Ok(declared) if !declared.any() => LoaderError::Header {
                 location: Box::new(source.location().clone()),
                 reason: "nothing in the file says that it is an ontology",
@@ -182,7 +182,8 @@ impl OntologyLoader for ImportLoader {
     type Error = LoaderError;
     type Fingerprint = SourceFingerprint;
     type Declarations = DeclarationFacts;
-    type Items<D: DeclarationContext + 'static> = ImportItems;
+    type Items<D: DeclarationContext + 'static> =
+        ImportItems<<LocalLoader<Formats> as OntologyLoader>::Items<D>>;
 
     async fn locate(&self, import: &ImportIri) -> Result<Option<DocumentSource>, LoaderError> {
         Ok(Some(match self.find(import).await? {
@@ -227,7 +228,7 @@ impl OntologyLoader for ImportLoader {
         &self,
         source: &DocumentSource,
         declarations: D,
-    ) -> Result<OpenedDocument<ImportItems>, LoaderError> {
+    ) -> Result<OpenedDocument<Self::Items<D>>, LoaderError> {
         if Self::is_stand_in(source) {
             let header = Self::header_of(source);
             return Ok(OpenedDocument::new(header, ImportItems::none()));

@@ -41,5 +41,8 @@ Every format page shows the same small HR ontology:
 
 [Manchester syntax](https://www.w3.org/TR/owl2-manchester-syntax/) (used by
 Protégé's editor) also writes axioms directly, in a compact, English-like
-form. Parsers for all of these formats exist in the
+form, and OWL/JSON does so for programs that read JSON. Notation3 and RDFa,
+which puts statements into HTML pages, are formats for RDF graphs. The
+[command-line tool](../command-line.md#file-formats) reads all of them. Parsers
+exist in the
 [related crates](../standards.md#related-projects).

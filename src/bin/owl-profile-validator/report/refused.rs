@@ -1,6 +1,6 @@
 //! What it means that a statement is not OWL 2.
 
-use owl_ontology_pool::RefusalKind;
+use owl_rdf_mapping::RefusalKind;
 
 /// Explains a kind of refused statement.
 pub struct Refused;

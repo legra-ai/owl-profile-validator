@@ -8,7 +8,7 @@ use std::{
     },
 };
 
-use owl_ontology_pool::{RefusalKind, RefusalObserver, RefusedStatement};
+use owl_rdf_mapping::{RefusalKind, RefusalObserver, RefusedStatement};
 use rdf_structural_model::{Subject, Term, Triple};
 
 use crate::place::FileName;

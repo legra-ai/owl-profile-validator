@@ -22,17 +22,21 @@ use owl_structural_model::{
 };
 use tempfile::TempDir;
 
+#[path = "registry_closure/formats.rs"]
+mod formats;
 #[path = "registry_closure/interleaved.rs"]
 mod interleaved;
 #[path = "registry_closure/several_targets.rs"]
 mod several_targets;
+
+use formats::{Formats, formats};
 
 const EX: &str = "http://example.org/";
 const RDFS: &str = "http://www.w3.org/2000/01/rdf-schema#";
 const XSD: &str = "http://www.w3.org/2001/XMLSchema#";
 const EL: Target = Target::Profile(Profile::El);
 
-type Registry = SessionRegistry<LocalLoader>;
+type Registry = SessionRegistry<LocalLoader<Formats>>;
 
 /// A directory of Functional-Style documents: `a` imports `b` imports `c`.
 struct Closure {
@@ -76,7 +80,9 @@ impl Closure {
     }
 
     fn registry(&self, pool: &InProcessPool) -> Registry {
-        let loader = LocalLoader::builder().directory(self.dir.path()).build();
+        let loader = LocalLoader::reading(formats())
+            .directory(self.dir.path())
+            .build();
         SessionRegistry::builder(pool.clone(), loader).build()
     }
 
