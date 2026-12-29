@@ -81,7 +81,7 @@ owl-xml-codec = { version = "0.0.32", optional = true }
 rdf-jsonld-codec = { version = "0.0.51", optional = true }
 rdf-n3-codec = { version = "0.0.16", optional = true }
 rdf-rdfa-codec = { version = "0.0.30", optional = true }
-rdf-turtle-codec = { version = "0.0.61", optional = true }
+rdf-turtle-codec = { version = "0.0.62", optional = true }
 rdf-xml-codec = { version = "0.0.54", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
@@ -98,6 +98,6 @@ futures-util = { version = "0.3", default-features = false }
 owl-functional-codec = { version = "0.0.27", features = ["format"] }
 owl-ontology-pool = "0.0.19"
 owl-rdf-mapping = { version = "0.0.36", features = ["format"] }
-rdf-turtle-codec = "0.0.61"
+rdf-turtle-codec = "0.0.62"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "process", "rt", "rt-multi-thread"] }
