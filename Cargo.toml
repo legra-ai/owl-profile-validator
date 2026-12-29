@@ -73,18 +73,18 @@ rdf-structural-model = "0.7.46"
 # Used by the `cli` feature only.
 clap = { version = "4.6", features = ["derive", "wrap_help"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
-owl-functional-codec = { version = "0.0.27", features = ["format"], optional = true }
-owl-json-codec = { version = "0.0.14", features = ["format"], optional = true }
-owl-manchester-codec = { version = "0.0.32", features = ["format"], optional = true }
-owl-ontology-pool = { version = "0.0.20", optional = true }
-owl-rdf-mapping = { version = "0.0.37", features = ["format"], optional = true }
+owl-functional-codec = { version = "0.0.28", features = ["format"], optional = true }
+owl-json-codec = { version = "0.0.16", features = ["format"], optional = true }
+owl-manchester-codec = { version = "0.0.33", features = ["format"], optional = true }
+owl-ontology-pool = { version = "0.0.22", optional = true }
+owl-rdf-mapping = { version = "0.0.38", features = ["format"], optional = true }
 owl-xml-codec = { version = "0.0.33", optional = true }
-rdf-jsonld-codec = { version = "0.0.54", features = ["format"], optional = true }
+rdf-jsonld-codec = { version = "0.0.55", features = ["format"], optional = true }
 rdf-line-codec = { version = "0.0.41", features = ["format"], optional = true }
-rdf-n3-codec = { version = "0.0.17", features = ["format"], optional = true }
+rdf-n3-codec = { version = "0.0.18", features = ["format"], optional = true }
 rdf-rdfa-codec = { version = "0.0.31", features = ["format"], optional = true }
-rdf-turtle-codec = { version = "0.0.63", features = ["format"], optional = true }
-rdf-xml-codec = { version = "0.0.55", features = ["format"], optional = true }
+rdf-turtle-codec = { version = "0.0.65", features = ["format"], optional = true }
+rdf-xml-codec = { version = "0.0.56", features = ["format"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 thiserror = { version = "2", optional = true }
@@ -97,9 +97,9 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"], o
 futures-util = { version = "0.3", default-features = false }
 # The reference registry and pool, and what it reads files with, for tests of
 # `scan_resolution` only.
-owl-functional-codec = { version = "0.0.27", features = ["format"] }
-owl-ontology-pool = "0.0.20"
-owl-rdf-mapping = { version = "0.0.37", features = ["format"] }
-rdf-turtle-codec = { version = "0.0.63", features = ["format"] }
+owl-functional-codec = { version = "0.0.28", features = ["format"] }
+owl-ontology-pool = "0.0.22"
+owl-rdf-mapping = { version = "0.0.38", features = ["format"] }
+rdf-turtle-codec = { version = "0.0.65", features = ["format"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "process", "rt", "rt-multi-thread"] }
