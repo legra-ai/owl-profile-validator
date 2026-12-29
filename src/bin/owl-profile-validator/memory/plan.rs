@@ -48,6 +48,11 @@ impl MemoryPlan {
         self.half()
     }
 
+    /// The bytes of a plan whose pool has `bytes`.
+    pub const fn for_pool(bytes: u64) -> u64 {
+        bytes.saturating_mul(2)
+    }
+
     const fn half(self) -> MemoryBudget {
         MemoryBudget::bytes(self.0.limit().get() / 2)
     }

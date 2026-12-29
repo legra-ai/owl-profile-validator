@@ -150,3 +150,7 @@ ontology, not with the number of statements. The exception is RDF: one file's
 statements are held together while that file is read. The production part of
 [FIBO](https://github.com/edmcouncil/fibo), 156 files with 70,000 statements,
 takes about 3 seconds and 70 MB of memory.
+
+The names come out of the half of `--memory` that keeps ontologies. When they alone
+take more than that, the check goes on and gives the same answers, but it uses more
+memory than you allowed. A note at the end says so, and which size is enough.

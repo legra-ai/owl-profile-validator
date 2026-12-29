@@ -8,6 +8,7 @@ use owl_rdf_mapping::RefusalKind;
 use crate::{
     exit::ExitStatus,
     imports::MissingImport,
+    memory::MemoryShortage,
     place::FileName,
     scan::{Answers, RefusalGroup, Rivals, Unread},
 };
@@ -39,6 +40,8 @@ pub struct Summary {
     pub unreadable: Vec<PathBuf>,
     // bounded: one entry per file passed over in a named directory.
     pub skipped: Vec<PathBuf>,
+    /// Whether the run used more memory than it was given.
+    pub shortage: Option<MemoryShortage>,
 }
 
 impl Summary {
@@ -80,6 +83,11 @@ impl Summary {
                     FileName::of(path)
                 )
             });
-        rivals.chain(unread).chain(skipped).chain(unreadable)
+        let shortage = self.shortage.iter().map(ToString::to_string);
+        rivals
+            .chain(unread)
+            .chain(skipped)
+            .chain(unreadable)
+            .chain(shortage)
     }
 }
