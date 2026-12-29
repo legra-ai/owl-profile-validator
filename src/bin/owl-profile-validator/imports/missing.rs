@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use iri_rfc3987::IriRef;
 use owl_structural_model::ImportIri;
 
 use crate::place::FileName;
@@ -30,8 +31,37 @@ pub enum WhyMissing {
 }
 
 impl MissingImport {
-    /// What the user can do about it, as one sentence.
+    /// What the user can do about it, and where the importing document says
+    /// that a copy is.
     pub fn hint(&self) -> String {
+        let mut hint = self.advice();
+        let mut stated = self.import.stated_locations();
+        let named: Vec<_> = stated
+            .by_ref()
+            .take(Self::NAMED)
+            .map(IriRef::as_str)
+            .collect();
+        if !named.is_empty() {
+            let more = Self::more(stated.len());
+            hint.push_str(" The ontology that imports it says that a copy is at ");
+            hint.push_str(&named.join(" or "));
+            hint.push_str(&more);
+            hint.push('.');
+        }
+        hint
+    }
+
+    /// How many files or places one hint names.
+    const NAMED: usize = 3;
+
+    fn more(count: usize) -> String {
+        match count {
+            0 => String::new(),
+            more => format!(" and {more} more"),
+        }
+    }
+
+    fn advice(&self) -> String {
         match &self.why {
             WhyMissing::NotFound => {
                 "Save a copy next to your ontology, or name the directory that has one with --search."
@@ -44,13 +74,10 @@ impl MissingImport {
             WhyMissing::Ambiguous(paths) => {
                 let names: Vec<_> = paths
                     .iter()
-                    .take(3)
+                    .take(Self::NAMED)
                     .map(|path| FileName::of(path).to_string())
                     .collect();
-                let more = match paths.len().saturating_sub(names.len()) {
-                    0 => String::new(),
-                    more => format!(" and {more} more"),
-                };
+                let more = Self::more(paths.len().saturating_sub(names.len()));
                 format!(
                     "Several files declare it: {}{more}. Say which one to use in a --catalog.",
                     names.join(", ")

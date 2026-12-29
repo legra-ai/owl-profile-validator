@@ -58,7 +58,7 @@ profile you asked about; a rule of one profile names that profile only.
 | --- | --- |
 | `import` | The IRI of the imported ontology. |
 | `imported_by` | A file that imports it. |
-| `hint` | What you can do about it. |
+| `hint` | What you can do about it, and where the importing document says that a copy is. |
 
 ## unreadable
 

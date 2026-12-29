@@ -153,6 +153,30 @@ async fn a_missing_import_is_named_and_nothing_is_confirmed() {
     assert!(human.stdout.contains("http://example.org/animals"));
 }
 
+/// OWL/JSON may say where a copy is. Nothing opens it, not even a file.
+#[tokio::test]
+async fn the_places_that_a_document_states_for_a_missing_import_are_named() {
+    let place = Workspace::new();
+    let pets = r#"{"owlJson":"1","prefixes":{"":"http://example.org/pets#"},"ontology":"<http://example.org/pets>","imports":[["<http://example.org/animals>","copies/zoo.ttl","https://example.org/b","https://example.org/c","https://example.org/d"]]}
+{"Class":":Dog"}
+"#;
+    place
+        .write("pets.owjl", pets)
+        .await
+        .write("copies/zoo.ttl", "@prefix")
+        .await;
+    let run = place.run(&["pets.owjl", "--format", "json"]).await;
+    assert_eq!(run.code, Some(4), "{}{}", run.stdout, run.stderr);
+    let hint = run.of_type("missing-import")[0]["hint"].to_string();
+    assert!(
+        hint.contains(
+            "says that a copy is at copies/zoo.ttl or https://example.org/b or \
+             https://example.org/c and 1 more."
+        ),
+        "{hint}"
+    );
+}
+
 #[tokio::test]
 async fn a_violation_that_no_import_can_mend_settles_the_answer() {
     let place = Workspace::new();
