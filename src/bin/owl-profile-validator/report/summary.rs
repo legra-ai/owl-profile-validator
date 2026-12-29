@@ -2,8 +2,8 @@
 
 use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 
-use owl_ontology_pool::RefusalKind;
 use owl_profile_validator::{TargetSet, Verdicts};
+use owl_rdf_mapping::RefusalKind;
 
 use crate::{
     exit::ExitStatus,

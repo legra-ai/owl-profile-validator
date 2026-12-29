@@ -51,7 +51,19 @@ async fn an_input_that_does_not_parse_is_3() {
         .await
         .write("catalog.xml", "<?xml version=\"1.0\"?><catalog/>")
         .await
-        .write("old.omn", "Ontology: <http://example.org/o>")
+        .write("rule.n3", "{ ?x a <u:A> } => { ?x a <u:B> } .")
+        .await
+        .write("prose.html", "<!DOCTYPE html><p>No ontology here.</p>")
+        .await
+        .write(
+            "typo.omn",
+            "Ontology: <http://example.org/o> Clas: <http://example.org/o#C>",
+        )
+        .await
+        .write(
+            "typo.owj",
+            "{\"owlJson\": \"1\", \"axioms\": [{\"Clas\": \"<u:C>\"}]}",
+        )
         .await
         .write("empty/readme.txt", "nothing here")
         .await;
@@ -59,7 +71,13 @@ async fn an_input_that_does_not_parse_is_3() {
         ("broken.ttl", "cannot be read"),
         ("headless.ttl", "not one ontology"),
         ("catalog.xml", "not a recognised ontology file"),
-        ("old.omn", "Manchester syntax"),
+        (
+            "rule.n3",
+            "a formula or rule of Notation3 has no meaning in OWL 2",
+        ),
+        ("prose.html", "not one ontology"),
+        ("typo.omn", "cannot be read"),
+        ("typo.owj", "cannot be read"),
         ("empty", "no ontology files here"),
     ] {
         let run = place.run(&[input]).await;

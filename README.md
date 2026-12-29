@@ -32,8 +32,9 @@ Checked my-ontology.ttl and 1 imported ontology: 10 statements.
 
 Below the table it lists the statements that break each rule, with the file,
 the reason in one sentence and a link to the standard. It reads Turtle,
-RDF/XML, JSON-LD, OWL functional syntax and OWL/XML, and finds imported
-ontologies on your computer. No programming needed:
+RDF/XML, JSON-LD, Notation3, RDFa in HTML, OWL functional syntax, OWL/XML,
+Manchester syntax and OWL/JSON, and finds imported ontologies on your computer.
+No programming needed:
 [Use it from the command line](https://legra-ai.github.io/owl-profile-validator/command-line/) ·
 [Install](https://legra-ai.github.io/owl-profile-validator/command-line/install/) ·
 [Exit codes and CI](https://legra-ai.github.io/owl-profile-validator/command-line/exit-codes/) ·

@@ -18,8 +18,9 @@ const HEAD_BYTES: u64 = 64 * 1024;
 /// A file whose content looks like none of the supported syntaxes.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "{}: not a recognised ontology file; supported are Turtle, N-Triples, RDF/XML, JSON-LD, \
-     OWL functional syntax and OWL/XML",
+    "{}: not a recognised ontology file; supported are Turtle, N-Triples, Notation3, \
+     RDF/XML, JSON-LD, RDFa in HTML, OWL functional syntax, OWL/XML, Manchester syntax and \
+     OWL/JSON",
     FileName::of(.0)
 )]
 pub struct Unsniffable(pub PathBuf);
@@ -44,9 +45,18 @@ impl From<SyntaxError> for LoaderError {
 pub struct RecognizedSyntax;
 
 impl RecognizedSyntax {
+    /// The member with which every OWL/JSON document starts.
+    const OWL_JSON: &str = "\"owlJson\"";
+
     /// Whether a file found in a directory may be an ontology, by its name.
+    ///
+    /// An HTML page is not: most pages are documentation, so it is read only
+    /// when somebody names it.
     pub fn is_candidate(path: &Path) -> bool {
-        Self::by_name(path).is_some() || Self::is_ambiguous(path)
+        match Self::by_name(path) {
+            Some(syntax) => syntax != DocumentSyntax::Rdfa,
+            None => Self::is_ambiguous(path),
+        }
     }
 
     /// The syntax of `path`: from its extension where that settles it,
@@ -64,6 +74,8 @@ impl RecognizedSyntax {
             .await
             .map_err(failed)?;
         Self::by_content(&String::from_utf8_lossy(&head))
+            // A page called `.xml` was found, not named.
+            .filter(|syntax| *syntax != DocumentSyntax::Rdfa || !Self::is_ambiguous(path))
             .ok_or_else(|| SyntaxError::Unknown(Unsniffable(path.to_path_buf())))
     }
 
@@ -80,7 +92,10 @@ impl RecognizedSyntax {
             "omn" => DocumentSyntax::Manchester,
             "ttl" => DocumentSyntax::Turtle,
             "nt" => DocumentSyntax::NTriples,
+            "n3" => DocumentSyntax::N3,
             "jsonld" => DocumentSyntax::JsonLd,
+            "owj" | "owjl" => DocumentSyntax::OwlJson,
+            "html" | "htm" | "xhtml" => DocumentSyntax::Rdfa,
             _ => return None,
         })
     }
@@ -96,6 +111,9 @@ impl RecognizedSyntax {
     /// The syntax of text that starts with `head`.
     fn by_content(head: &str) -> Option<DocumentSyntax> {
         let text = head.trim_start_matches('\u{feff}').trim_start();
+        if Self::is_page(text) {
+            return Some(DocumentSyntax::Rdfa);
+        }
         if Self::is_xml(text) {
             return if text.contains(":RDF") || text.contains("<RDF") {
                 Some(DocumentSyntax::RdfXml)
@@ -115,7 +133,11 @@ impl RecognizedSyntax {
         } else if opens("Prefix", ':') || opens("Ontology", ':') {
             Some(DocumentSyntax::Manchester)
         } else if opens("", '{') || Self::is_json_array(text) {
-            Some(DocumentSyntax::JsonLd)
+            Some(if text.contains(Self::OWL_JSON) {
+                DocumentSyntax::OwlJson
+            } else {
+                DocumentSyntax::JsonLd
+            })
         } else if text.is_empty() || text.contains('\0') {
             None
         } else {
@@ -136,6 +158,23 @@ impl RecognizedSyntax {
                     let local = name.rsplit(':').next().unwrap_or(name);
                     matches!(local, "RDF" | "Ontology")
                 })
+    }
+
+    /// HTML, or XHTML after an XML declaration.
+    fn is_page(text: &str) -> bool {
+        const DOCTYPE: &str = "<!doctype html";
+        const ROOT: &str = "<html";
+        let text = match text
+            .strip_prefix("<?xml")
+            .and_then(|rest| rest.split_once("?>"))
+        {
+            Some((_, rest)) => rest.trim_start(),
+            None => text,
+        };
+        [DOCTYPE, ROOT].iter().any(|start| {
+            text.get(..start.len())
+                .is_some_and(|text| text.eq_ignore_ascii_case(start))
+        })
     }
 
     /// `[` also opens a blank node in Turtle; in JSON a value follows it.
@@ -187,6 +226,13 @@ mod tests {
             ("Prefix: owl: <x>", Some(Syntax::Manchester)),
             ("{\"@context\": {}}", Some(Syntax::JsonLd)),
             ("[ {\"@id\": \"x\"}]", Some(Syntax::JsonLd)),
+            ("{\n  \"owlJson\": \"1\"", Some(Syntax::OwlJson)),
+            ("<!DOCTYPE html>\n<html>", Some(Syntax::Rdfa)),
+            ("<html lang=\"en\">", Some(Syntax::Rdfa)),
+            (
+                "<?xml version=\"1.0\"?>\n<html xmlns=\"x\">",
+                Some(Syntax::Rdfa),
+            ),
             ("[] a owl:Ontology .", Some(Syntax::Turtle)),
             ("@prefix : <x> .", Some(Syntax::Turtle)),
             ("<http://example.org/o> a <x> .", Some(Syntax::Turtle)),

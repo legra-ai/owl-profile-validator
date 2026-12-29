@@ -54,11 +54,11 @@ uses, and with short names: `Dog` instead of `<http://example.org/pets#Dog>`.
 
 ## What you can check
 
-- **One file.** Turtle, N-Triples, RDF/XML, JSON-LD, OWL functional syntax and
-  OWL/XML. The tool recognises the syntax by itself, also in a file called
-  `.owl`.
+- **One file.** The tool recognises the syntax by itself, also in a file called
+  `.owl`; see [the file formats it reads](#file-formats).
 - **Several files, or a directory** with all its subdirectories. They are
-  checked together, as one ontology.
+  checked together, as one ontology. HTML pages in a directory are not read,
+  because most pages are documentation: name a page to have it checked.
 - **Standard input**: write `-` instead of a file name.
 
 ```sh
@@ -69,6 +69,23 @@ curl -s https://example.org/pets.ttl | owl-profile-validator -
 
 An RDF file has to say that it is an ontology, with a statement such as
 `<http://example.org/pets> a owl:Ontology .`
+
+### File formats
+
+| Format | Files | Good to know |
+| --- | --- | --- |
+| Turtle, N-Triples | `.ttl`, `.nt` | |
+| RDF/XML | `.rdf`, `.rdfs`, `.owl`, `.xml` | |
+| JSON-LD | `.jsonld` | A context has to be in the file: the tool never uses the network. |
+| Notation3 | `.n3` | A file with formulas, rules or variables is refused: OWL 2 gives them no meaning. |
+| RDFa | `.html`, `.htm`, `.xhtml` | Only when you name the page. JSON-LD inside the page is not read. |
+| OWL functional syntax | `.ofn`, `.fss` | |
+| OWL/XML | `.owx`, `.owl`, `.xml` | |
+| Manchester syntax | `.omn` | Also the forms outside the standard's grammar that Protégé and ROBOT write. A property has to be declared in the file or in an import that is found. |
+| OWL/JSON | `.owj`, `.owjl` | |
+
+A file with another extension, or `.owl`, is recognised by its first bytes.
+Notation3 is not: its files look like Turtle, so call them `.n3`.
 
 ## Imported ontologies
 

@@ -10,7 +10,7 @@ use owl_ontology_pool::{InProcessPool, LocalLoader, MemoryBudget, SessionRegistr
 use owl_profile_validator::{CheckKind, ClosureItem, DocumentId, Site, Verdict};
 use owl_structural_model::{DocumentItem, ImportIri, OntologyRegistry};
 
-use crate::{EL, EX, RDFS, Recorded, XSD, scan};
+use crate::{EL, EX, RDFS, Recorded, XSD, formats::formats, scan};
 
 const OWL: &str = "http://www.w3.org/2002/07/owl#";
 
@@ -33,7 +33,9 @@ async fn annotations_between_axioms_give_the_verdict_of_annotations_first() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("a.ttl"), turtle()).unwrap();
     let pool = InProcessPool::new(MemoryBudget::mebibytes(16));
-    let loader = LocalLoader::builder().directory(dir.path()).build();
+    let loader = LocalLoader::reading(formats())
+        .directory(dir.path())
+        .build();
     let registry = SessionRegistry::builder(pool, loader).build();
     let root = ImportIri::new(iri_rfc3987::Iri::parse_owned(format!("{EX}a")).unwrap());
     let resolution = registry.resolve(&root).await.unwrap();

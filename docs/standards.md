@@ -81,11 +81,13 @@ These are implementation targets; conformance is reported with test evidence.
 | [owl-functional-codec](https://legra-ai.github.io/owl-functional-codec/) | OWL functional syntax |
 | [owl-xml-codec](https://legra-ai.github.io/owl-xml-codec/) | OWL/XML |
 | [owl-manchester-codec](https://legra-ai.github.io/owl-manchester-codec/) | Manchester syntax |
+| [owl-json-codec](https://legra-ai.github.io/owl-json-codec/) | OWL/JSON |
 | [owl-rdf-mapping](https://legra-ai.github.io/owl-rdf-mapping/) | OWL ↔ RDF graphs |
 | [rdf-line-codec](https://legra-ai.github.io/rdf-line-codec/) | N-Triples / N-Quads |
 | [rdf-turtle-codec](https://legra-ai.github.io/rdf-turtle-codec/) | Turtle / TriG |
 | [rdf-xml-codec](https://legra-ai.github.io/rdf-xml-codec/) | RDF/XML |
 | [rdf-jsonld-codec](https://legra-ai.github.io/rdf-jsonld-codec/) | JSON-LD |
+| [rdf-n3-codec](https://legra-ai.github.io/rdf-n3-codec/) | Notation3 |
 | [rdf-rdfa-codec](https://legra-ai.github.io/rdf-rdfa-codec/) | RDFa |
 
 See the [OWL ecosystem map](https://legra-ai.github.io/owl-structural-model/ECOSYSTEM/).

@@ -40,6 +40,45 @@ const OWL_XML: &str = r##"<?xml version="1.0"?>
 </Ontology>
 "##;
 
+const MANCHESTER: &str = "Prefix: : <http://example.org/s#>
+Ontology: <http://example.org/s>
+ObjectProperty: :p
+    Characteristics: Transitive
+";
+const OWL_JSON: &str = r#"{
+  "owlJson": "1",
+  "prefixes": {"": "http://example.org/s#"},
+  "ontology": "<http://example.org/s>",
+  "axioms": [
+    {"ObjectProperty": ":p"},
+    {"TransitiveObjectProperty": ":p"}
+  ]
+}
+"#;
+const N3: &str = "@prefix : <http://example.org/s#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+<http://example.org/s> a owl:Ontology .
+owl:TransitiveProperty is rdf:type of :p .
+:p a owl:ObjectProperty .
+";
+const HTML: &str = r#"<!DOCTYPE html>
+<html prefix="owl: http://www.w3.org/2002/07/owl#">
+<title>Parts</title>
+<h1 about="http://example.org/s" typeof="owl:Ontology">Parts</h1>
+<p about="http://example.org/s#p" typeof="owl:ObjectProperty owl:TransitiveProperty">A part.
+</html>
+"#;
+const XHTML: &str = r#"<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml" prefix="owl: http://www.w3.org/2002/07/owl#">
+<head><title>Parts</title></head>
+<body>
+<div about="http://example.org/s" typeof="owl:Ontology"/>
+<p about="http://example.org/s#p" typeof="owl:ObjectProperty owl:TransitiveProperty">A part.</p>
+</body>
+</html>
+"#;
+
 #[tokio::test]
 async fn every_syntax_gives_the_same_answer() {
     for (name, text) in [
@@ -49,12 +88,20 @@ async fn every_syntax_gives_the_same_answer() {
         ("s.jsonld", JSON_LD),
         ("s.ofn", FUNCTIONAL),
         ("s.owx", OWL_XML),
+        ("s.omn", MANCHESTER),
+        ("s.owj", OWL_JSON),
+        ("s.n3", N3),
+        ("s.html", HTML),
+        ("s.htm", HTML),
+        ("s.xhtml", XHTML),
         // The extension says nothing: the content decides.
         ("turtle.owl", TURTLE),
         ("rdfxml.owl", RDF_XML),
         ("functional.owl", FUNCTIONAL),
         ("owlxml.owl", OWL_XML),
         ("jsonld.owl", JSON_LD),
+        ("manchester.owl", MANCHESTER),
+        ("owljson.owl", OWL_JSON),
         ("no-extension", TURTLE),
     ] {
         let place = Workspace::new();
@@ -76,7 +123,9 @@ async fn every_syntax_gives_the_same_answer() {
 #[tokio::test]
 async fn standard_input_is_read_in_any_syntax() {
     let place = Workspace::new();
-    for text in [TURTLE, RDF_XML, JSON_LD, FUNCTIONAL, OWL_XML] {
+    for text in [
+        TURTLE, RDF_XML, JSON_LD, FUNCTIONAL, OWL_XML, MANCHESTER, OWL_JSON, HTML, XHTML,
+    ] {
         let run = place.run_with_input(&["-", "-t", "ql"], text).await;
         assert_eq!(run.code, Some(1), "{}", run.stderr);
         assert!(run.stdout.contains("in standard input"), "{}", run.stdout);
@@ -87,6 +136,71 @@ async fn standard_input_is_read_in_any_syntax() {
         broken.stderr.contains("standard input"),
         "{}",
         broken.stderr
+    );
+}
+
+/// Most pages next to an ontology are its documentation.
+#[tokio::test]
+async fn a_page_is_read_only_when_it_is_named() {
+    let place = Workspace::new();
+    place
+        .write("all/plain.ofn", PLAIN)
+        .await
+        .write("all/s.html", HTML)
+        .await
+        .write("all/page.xml", XHTML)
+        .await
+        .write("user.ofn", "Ontology(<u:o> Import(<http://example.org/s>))")
+        .await;
+    let run = place.run(&["all", "--format", "json"]).await;
+    assert_eq!(run.of_type("summary")[0]["documents"], 1);
+    let run = place
+        .run(&["user.ofn", "all/s.html", "--format", "json"])
+        .await;
+    assert_eq!(run.of_type("summary")[0]["documents"], 2, "{}", run.stdout);
+    assert_eq!(run.outcome("ql"), "does-not-fit");
+}
+
+/// In Manchester syntax only the declaration tells what `:p` is, here in an
+/// import.
+#[tokio::test]
+async fn a_property_of_an_import_is_known_in_manchester_syntax() {
+    let place = Workspace::new();
+    place
+        .write("s.omn", MANCHESTER)
+        .await
+        .write(
+            "user.omn",
+            "Prefix: : <http://example.org/s#>\nOntology: <http://example.org/user>\n\
+             Import: <http://example.org/s>\nClass: :C\n    SubClassOf: :p some :C\n",
+        )
+        .await;
+    let run = place.run(&["user.omn", "--format", "json"]).await;
+    assert_eq!(
+        run.outcome("rl"),
+        "does-not-fit",
+        "{}{}",
+        run.stdout,
+        run.stderr
+    );
+    assert_eq!(run.of_type("summary")[0]["documents"], 2);
+}
+
+/// Without the declaration the file cannot be read; the message says where it
+/// may be.
+#[tokio::test]
+async fn a_missing_import_is_named_when_a_manchester_file_cannot_be_read() {
+    let place = Workspace::new();
+    let text = "Prefix: : <http://example.org/s#>\nOntology: <http://example.org/user>\n\
+                Import: <http://example.org/s>\nClass: :C\n    SubClassOf: :p some :C\n";
+    place.write("user.omn", text).await;
+    let run = place.run(&["user.omn"]).await;
+    assert_eq!(run.code, Some(3), "{}", run.stdout);
+    assert!(run.stderr.contains("line 5"), "{}", run.stderr);
+    assert!(
+        run.stderr.contains("not found: <http://example.org/s>"),
+        "{}",
+        run.stderr
     );
 }
 
