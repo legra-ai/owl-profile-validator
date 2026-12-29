@@ -458,7 +458,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.39"
+version = "0.0.40"
 dependencies = [
  "futures-core",
  "iri-rfc3987",
@@ -476,7 +476,7 @@ dependencies = [
  "owl-profile-validator",
  "owl-rdf-mapping",
  "owl-structural-model",
- "quick-xml 0.42.0",
+ "quick-xml",
  "rdf-structural-model",
  "rdf-turtle-codec",
  "rdf-xml-codec",
@@ -539,15 +539,6 @@ dependencies = [
 
 [[package]]
 name = "quick-xml"
-version = "0.42.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
-dependencies = [
- "memchr",
-]
-
-[[package]]
-name = "quick-xml"
 version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
@@ -578,7 +569,7 @@ checksum = "9e8b873499539485c2fe2d40c1c01c7e6e885a480533b3428e2b3182465165d3"
 dependencies = [
  "datalog-structural-model",
  "iri-rfc3987",
- "quick-xml 0.43.0",
+ "quick-xml",
  "rhusky",
  "serde",
  "serde_json",
@@ -638,7 +629,7 @@ dependencies = [
  "iri-rfc3987",
  "memchr",
  "memory-budget",
- "quick-xml 0.43.0",
+ "quick-xml",
  "rdf-structural-model",
  "thiserror",
  "tokio",
