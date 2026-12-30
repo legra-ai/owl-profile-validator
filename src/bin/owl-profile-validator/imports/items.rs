@@ -7,32 +7,42 @@ use std::{
 
 use futures_core::Stream;
 use owl_ontology_pool::LoaderError;
-use owl_structural_model::DocumentItem;
+use owl_structural_model::{DocumentItem, DocumentLocation, FormatError};
 
-/// The body stream of [`ImportLoader`](super::ImportLoader); `I` is that of a
-/// file.
+use super::ImportError;
+
+/// The body stream of [`ImportLoader`](super::ImportLoader); `F` is that of a
+/// file, `S` that of standard input.
 #[derive(Debug)]
-pub struct ImportItems<I>(Option<I>);
-
-impl<I> ImportItems<I> {
-    /// A document that was found.
-    pub const fn of(items: I) -> Self {
-        Self(Some(items))
-    }
-
+pub enum ImportItems<F, S> {
+    /// A file.
+    File(F),
+    /// Standard input, which goes by this location.
+    StandardInput(S, Box<DocumentLocation>),
     /// The stand-in for a missing import: no statements.
-    pub const fn none() -> Self {
-        Self(None)
-    }
+    None,
 }
 
-impl<I: Stream<Item = Result<DocumentItem, LoaderError>> + Unpin> Stream for ImportItems<I> {
-    type Item = Result<DocumentItem, LoaderError>;
+impl<F, S> Stream for ImportItems<F, S>
+where
+    F: Stream<Item = Result<DocumentItem, LoaderError>> + Unpin,
+    S: Stream<Item = Result<DocumentItem, FormatError>> + Unpin,
+{
+    type Item = Result<DocumentItem, ImportError>;
 
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        match &mut self.0 {
-            Some(items) => Pin::new(items).poll_next(context),
-            None => Poll::Ready(None),
+        match &mut *self {
+            Self::File(items) => Pin::new(items)
+                .poll_next(context)
+                .map(|item| item.map(|item| item.map_err(ImportError::from))),
+            Self::StandardInput(items, location) => {
+                Pin::new(items).poll_next(context).map(|item| {
+                    item.map(|item| {
+                        item.map_err(|error| ImportError::standard_input(location, error))
+                    })
+                })
+            }
+            Self::None => Poll::Ready(None),
         }
     }
 }

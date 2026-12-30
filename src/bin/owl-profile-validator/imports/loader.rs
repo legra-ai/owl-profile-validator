@@ -9,20 +9,20 @@ use std::{
 use owl_ontology_pool::{FileLocation, LoaderError, LocalLoader};
 use owl_structural_model::{
     ByteDigest, DeclarationContext, DeclarationFacts, DigestAlgorithm, DocumentLocation,
-    DocumentSource, DocumentSummary, DocumentSyntax, ImportIri, OntologyHeader, OntologyId,
-    OntologyLoader, OpenedDocument, SourceFingerprint,
+    DocumentSource, DocumentSummary, DocumentSyntax, ImportIri, OntologyFormat, OntologyHeader,
+    OntologyId, OntologyLoader, OpenedDocument, SourceFingerprint,
 };
 use tokio::sync::OnceCell;
 
 use super::{
-    MissingImport, WhyMissing,
+    ImportError, MissingImport, WhyMissing,
     catalogs::Catalogs,
     index::{DeclaredIndex, SearchPath},
     items::ImportItems,
 };
 use crate::{
     formats::Formats,
-    input::{InputFile, RecognizedSyntax},
+    input::{InputFile, RecognizedSyntax, StandardInput},
     place::FileName,
 };
 
@@ -83,6 +83,12 @@ impl ImportLoader {
     pub fn is_stand_in(source: &DocumentSource) -> bool {
         // No file has this syntax: it means "a graph held in a store".
         source.syntax() == DocumentSyntax::StoredGraph
+    }
+
+    /// Standard input, when `source` is it.
+    fn standard_input(&self, source: &DocumentSource) -> Option<&StandardInput> {
+        let path = FileName::path_at(source.location())?;
+        self.path.input_at(&path)?.standard_input.as_ref()
     }
 
     /// Never held across an await.
@@ -161,35 +167,45 @@ impl ImportLoader {
 }
 
 impl OntologyLoader for ImportLoader {
-    type Error = LoaderError;
+    type Error = ImportError;
     type Fingerprint = SourceFingerprint;
     type Declarations = DeclarationFacts;
-    type Items<D: DeclarationContext + 'static> =
-        ImportItems<<LocalLoader<Formats> as OntologyLoader>::Items<D>>;
+    type Items<D: DeclarationContext + 'static> = ImportItems<
+        <LocalLoader<Formats> as OntologyLoader>::Items<D>,
+        <Formats as OntologyFormat>::Items<StandardInput, D>,
+    >;
 
-    async fn locate(&self, import: &ImportIri) -> Result<Option<DocumentSource>, LoaderError> {
+    async fn locate(&self, import: &ImportIri) -> Result<Option<DocumentSource>, ImportError> {
         Ok(Some(match self.find(import).await? {
             Ok(source) => source,
             Err(why) => self.stand_in(import, why),
         }))
     }
 
-    async fn fingerprint(&self, source: &DocumentSource) -> Result<SourceFingerprint, LoaderError> {
+    async fn fingerprint(&self, source: &DocumentSource) -> Result<SourceFingerprint, ImportError> {
         if Self::is_stand_in(source) {
             return Ok(self.stand_in_fingerprint(source));
         }
-        self.local.fingerprint(source).await
+        if let Some(input) = self.standard_input(source) {
+            return Ok(ByteDigest::new(DigestAlgorithm::Blake3, input.digest()).into());
+        }
+        Ok(self.local.fingerprint(source).await?)
     }
 
     async fn summarize(
         &self,
         source: &DocumentSource,
-    ) -> Result<DocumentSummary<DeclarationFacts>, LoaderError> {
+    ) -> Result<DocumentSummary<DeclarationFacts>, ImportError> {
         if Self::is_stand_in(source) {
             let facts = DeclarationFacts::new();
             return Ok(DocumentSummary::new(Self::header_of(source), facts));
         }
-        let summary = self.local.summarize(source).await?;
+        let summary = match self.standard_input(source) {
+            Some(input) => Box::pin(self.formats.summarize(input.for_format(source)))
+                .await
+                .map_err(|error| ImportError::standard_input(source.location(), error))?,
+            None => self.local.summarize(source).await?,
+        };
         let file = FileName::at(source.location());
         let mut notes = self.notes();
         for import in summary.header().imports() {
@@ -206,12 +222,20 @@ impl OntologyLoader for ImportLoader {
         &self,
         source: &DocumentSource,
         declarations: D,
-    ) -> Result<OpenedDocument<Self::Items<D>>, LoaderError> {
+    ) -> Result<OpenedDocument<Self::Items<D>>, ImportError> {
         if Self::is_stand_in(source) {
             let header = Self::header_of(source);
-            return Ok(OpenedDocument::new(header, ImportItems::none()));
+            return Ok(OpenedDocument::new(header, ImportItems::None));
+        }
+        if let Some(input) = self.standard_input(source) {
+            let input = input.for_format(source);
+            let location = source.location();
+            let opened = Box::pin(self.formats.open(input, declarations)).await;
+            let opened = opened.map_err(|error| ImportError::standard_input(location, error))?;
+            return Ok(opened
+                .map_items(|items| ImportItems::StandardInput(items, Box::new(location.clone()))));
         }
         let opened = self.local.open(source, declarations).await?;
-        Ok(opened.map_items(ImportItems::of))
+        Ok(opened.map_items(ImportItems::File))
     }
 }

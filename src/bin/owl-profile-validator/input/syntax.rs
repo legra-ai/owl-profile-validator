@@ -11,10 +11,6 @@ use tokio::io::AsyncReadExt;
 
 use crate::place::FileName;
 
-/// Leading bytes inspected. Large, because an RDF/XML file may start with a
-/// long list of entity declarations before its first element.
-const HEAD_BYTES: u64 = 64 * 1024;
-
 /// A file whose content looks like none of the supported syntaxes.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
@@ -45,6 +41,10 @@ impl From<SyntaxError> for LoaderError {
 pub struct RecognizedSyntax;
 
 impl RecognizedSyntax {
+    /// Leading bytes inspected. Large, because an RDF/XML file may start with
+    /// a long list of entity declarations before its first element.
+    pub const HEAD_BYTES: usize = 64 * 1024;
+
     /// The member with which every OWL/JSON document starts.
     const OWL_JSON: &str = "\"owlJson\"";
 
@@ -69,11 +69,16 @@ impl RecognizedSyntax {
         let file = tokio::fs::File::open(path).await.map_err(failed)?;
         // bounded: the first `HEAD_BYTES` of the file.
         let mut head = Vec::new();
-        file.take(HEAD_BYTES)
+        file.take(Self::HEAD_BYTES as u64)
             .read_to_end(&mut head)
             .await
             .map_err(failed)?;
-        Self::by_content(&String::from_utf8_lossy(&head))
+        Self::of_head(path, &head)
+    }
+
+    /// The syntax of a document that goes by `path` and starts with `head`.
+    pub fn of_head(path: &Path, head: &[u8]) -> Result<DocumentSyntax, SyntaxError> {
+        Self::by_content(&String::from_utf8_lossy(head))
             // A page called `.xml` was found, not named.
             .filter(|syntax| *syntax != DocumentSyntax::Rdfa || !Self::is_ambiguous(path))
             .ok_or_else(|| SyntaxError::Unknown(Unsniffable(path.to_path_buf())))

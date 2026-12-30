@@ -2,22 +2,26 @@
 
 use std::{fmt, io, path::PathBuf};
 
-use owl_ontology_pool::{DocumentDigest, DocumentFailure, LoaderError};
+use owl_ontology_pool::{DocumentDigest, LoaderError};
 use owl_profile_validator::ClosureInputError;
 use owl_rdf_mapping::{
     LimitReached, MappingError,
     index::{IndexCodecError, IndexedReadError},
 };
-use owl_structural_model::{FormatError, FormatErrorKind, RegistryError};
+use owl_structural_model::{DocumentLocation, FormatError, FormatErrorKind, RegistryError};
 use thiserror::Error;
 
 use crate::{
-    exit::ExitStatus, imports::MissingImport, input::Unsniffable, place::FileName,
-    report::OutputError, scan::Closure,
+    exit::ExitStatus,
+    imports::{ImportError, MissingImport},
+    input::Unsniffable,
+    place::FileName,
+    report::OutputError,
+    scan::Closure,
 };
 
 /// The registry error of this tool's loader.
-pub type ClosureError = RegistryError<LoaderError, DocumentDigest>;
+pub type ClosureError = RegistryError<ImportError, DocumentDigest>;
 
 /// Why a run ended without an answer.
 #[derive(Debug, Error)]
@@ -29,7 +33,7 @@ pub enum Failure {
         #[source]
         source: io::Error,
     },
-    /// Reading or spooling standard input.
+    /// Reading or copying standard input.
     #[error("standard input: {0}")]
     StandardInput(#[source] io::Error),
     /// A directory without a single ontology file.
@@ -79,13 +83,15 @@ impl Failure {
             }
             Self::Interrupted => ExitStatus::Interrupted,
             Self::Incomplete { failure, .. } => failure.status(),
-            Self::Closure(RegistryError::Source(LoaderError::Io { .. }))
+            Self::Closure(RegistryError::Source(ImportError::File(LoaderError::Io { .. })))
             | Self::Closure(RegistryError::ContentChanged { .. })
             | Self::Closure(RegistryError::Pool(_))
             | Self::Closure(RegistryError::Thrashing { .. })
             | Self::Protocol(_) => ExitStatus::Io,
-            Self::Closure(RegistryError::Source(LoaderError::Format(failure)))
-                if Self::is_about_the_file(failure) =>
+            Self::Closure(RegistryError::Source(error))
+                if error
+                    .of_format()
+                    .is_some_and(|(_, error)| Self::is_about_the_file(error)) =>
             {
                 ExitStatus::Io
             }
@@ -103,8 +109,11 @@ impl Failure {
     pub fn within(self, closure: &Closure) -> Self {
         let missing = closure.missing();
         match &self {
-            Self::Closure(RegistryError::Source(LoaderError::Format(failure)))
-                if !missing.is_empty() && failure.error().kind() == FormatErrorKind::Decode =>
+            Self::Closure(RegistryError::Source(error))
+                if !missing.is_empty()
+                    && error
+                        .of_format()
+                        .is_some_and(|(_, error)| error.kind() == FormatErrorKind::Decode) =>
             {
                 Self::Incomplete {
                     failure: Box::new(self),
@@ -124,9 +133,9 @@ impl Failure {
     }
 
     /// Whether the file failed, and not what is written in it.
-    fn is_about_the_file(failure: &DocumentFailure) -> bool {
+    fn is_about_the_file(error: &FormatError) -> bool {
         matches!(
-            failure.error().kind(),
+            error.kind(),
             FormatErrorKind::Source | FormatErrorKind::Changed
         )
     }
@@ -163,13 +172,18 @@ impl Failure {
         }
     }
 
-    fn describe_source(error: &LoaderError) -> String {
+    fn describe_source(error: &ImportError) -> String {
+        if let Some((location, error)) = error.of_format() {
+            return Self::describe_failure(location, error);
+        }
+        let ImportError::File(error) = error else {
+            return error.to_string();
+        };
         match error {
             LoaderError::Io { path, source } => format!("{}: {source}", FileName::of(path)),
             LoaderError::Header { location, reason } => {
                 Self::describe_header(&FileName::at(location), reason)
             }
-            LoaderError::Format(failure) => Self::describe_failure(failure),
             other => other.to_string(),
         }
     }
@@ -181,8 +195,8 @@ impl Failure {
         )
     }
 
-    fn describe_failure(failure: &DocumentFailure) -> String {
-        let (file, error) = (FileName::at(failure.location()), failure.error());
+    fn describe_failure(location: &DocumentLocation, error: &FormatError) -> String {
+        let file = FileName::at(location);
         match error.kind() {
             FormatErrorKind::Header => Self::describe_header(&file, error),
             FormatErrorKind::Changed => {

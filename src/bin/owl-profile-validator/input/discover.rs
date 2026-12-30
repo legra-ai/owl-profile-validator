@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use owl_ontology_pool::{FileLocation, LoaderError};
-use owl_structural_model::{DocumentSource, RegistryError};
+use owl_structural_model::{DocumentSource, DocumentSyntax, RegistryError};
 
-use super::{Depth, OntologyFiles, RecognizedSyntax, SpooledInput, SyntaxError};
+use super::{Depth, OntologyFiles, RecognizedSyntax, StandardInput, SyntaxError};
 use crate::{args::InputPath, failure::Failure};
 
 /// One ontology document to check.
@@ -15,6 +15,8 @@ pub struct InputFile {
     pub path: PathBuf,
     /// Its location and syntax.
     pub source: DocumentSource,
+    /// Its bytes, when it is no file.
+    pub standard_input: Option<StandardInput>,
 }
 
 /// Every ontology document to check.
@@ -27,17 +29,18 @@ pub struct Inputs {
 }
 
 impl Inputs {
-    /// Find the documents `paths` name. Standard input was spooled before.
+    /// Find the documents `paths` name. Standard input was copied before.
     pub async fn discover(
         paths: &[InputPath],
-        spooled: Option<&SpooledInput>,
+        standard_input: Option<&StandardInput>,
     ) -> Result<Self, Failure> {
         let mut inputs = Self::default();
         for path in paths {
             match path {
                 InputPath::StandardInput => {
-                    if let Some(spooled) = spooled {
-                        inputs.add_file(spooled.path()).await?;
+                    if let Some(input) = standard_input {
+                        let syntax = RecognizedSyntax::of_head(input.path(), input.head());
+                        inputs.add(input.path(), syntax, Some(input))?;
                     }
                 }
                 InputPath::Path(path) => inputs.add_path(path).await?,
@@ -71,23 +74,33 @@ impl Inputs {
     }
 
     async fn add_file(&mut self, path: &Path) -> Result<(), Failure> {
-        match RecognizedSyntax::of(path).await {
+        self.add(path, RecognizedSyntax::of(path).await, None)
+    }
+
+    fn add(
+        &mut self,
+        path: &Path,
+        syntax: Result<DocumentSyntax, SyntaxError>,
+        standard_input: Option<&StandardInput>,
+    ) -> Result<(), Failure> {
+        match syntax {
             Ok(syntax) => {
                 let source = FileLocation::try_from_path(path)
                     .and_then(|file| file.location())
                     .map(|location| DocumentSource::new(location, syntax))
-                    .map_err(|error| Failure::Closure(RegistryError::Source(error)))?;
+                    .map_err(|error| Failure::Closure(RegistryError::Source(error.into())))?;
                 if !self.files.iter().any(|file| file.path == path) {
                     self.files.push(InputFile {
                         path: path.to_path_buf(),
                         source,
+                        standard_input: standard_input.cloned(),
                     });
                 }
                 Ok(())
             }
             Err(SyntaxError::Unknown(unknown)) => Err(Failure::Syntax(unknown)),
             Err(error @ SyntaxError::Io(..)) => Err(Failure::Closure(RegistryError::Source(
-                LoaderError::from(error),
+                LoaderError::from(error).into(),
             ))),
         }
     }
