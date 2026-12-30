@@ -116,7 +116,7 @@ impl Workspace {
         Self::ended(child.wait_with_output().await.unwrap())
     }
 
-    fn ended(output: std::process::Output) -> Run {
+    pub fn ended(output: std::process::Output) -> Run {
         Run {
             code: output.status.code(),
             stdout: String::from_utf8(output.stdout).unwrap(),

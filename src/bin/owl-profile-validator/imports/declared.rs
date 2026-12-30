@@ -8,7 +8,7 @@ use owl_structural_model::{
 };
 use tokio::fs::File;
 
-use crate::formats::Formats;
+use crate::{formats::Formats, input::StandardInput};
 
 /// The ontology IRI and version IRI a file declares.
 ///
@@ -33,6 +33,15 @@ impl DeclaredIris {
         let input = FormatInput::new(ReadOnce::new(file), source.location(), source.syntax())
             .with_held_bytes(size);
         formats.name(input).await.map(Self)
+    }
+
+    /// Read the name of the ontology on standard input.
+    pub async fn of_standard_input(
+        input: &StandardInput,
+        source: &DocumentSource,
+        formats: &Formats,
+    ) -> Result<Self, FormatError> {
+        formats.name(input.for_format(source)).await.map(Self)
     }
 
     /// The IRIs an import may use for the file.

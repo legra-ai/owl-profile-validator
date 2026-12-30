@@ -8,6 +8,7 @@ mod imports;
 mod json;
 mod memory;
 mod passed_over;
+mod standard_input;
 mod streaming;
 mod support;
 mod syntaxes;

@@ -13,7 +13,7 @@ use crate::{
     failure::Failure,
     formats::SupportedFormats,
     imports::ImportLoader,
-    input::{Inputs, SpooledInput},
+    input::{Inputs, SpooledInput, StandardInput},
     memory::{MemoryPlan, MemoryShortage},
     place::FileName,
     report::{Report, Summary},
@@ -51,11 +51,12 @@ impl Command {
     /// Check standard input, and remove its copy on disk however the run
     /// ends.
     async fn with_standard_input(&mut self) -> Result<ExitStatus, Failure> {
-        let spooled = SpooledInput::create();
+        let mut spooled = SpooledInput::create();
         let ended = tokio::select! {
             ended = async {
-                spooled.fill().await.map_err(Failure::StandardInput)?;
-                Box::pin(self.check(Some(&spooled))).await
+                let input = spooled.fill(tokio::io::stdin()).await;
+                let input = input.map_err(Failure::StandardInput)?;
+                Box::pin(self.check(Some(&input))).await
             } => ended,
             interrupted = tokio::signal::ctrl_c() => {
                 Err(interrupted.map_or_else(Failure::StandardInput, |()| Failure::Interrupted))
@@ -72,7 +73,10 @@ impl Command {
         Ok(status)
     }
 
-    async fn check(&mut self, spooled: Option<&SpooledInput>) -> Result<ExitStatus, Failure> {
+    async fn check(
+        &mut self,
+        standard_input: Option<&StandardInput>,
+    ) -> Result<ExitStatus, Failure> {
         let start = Instant::now();
         let args = &self.args;
         for directory in &args.searches {
@@ -88,7 +92,7 @@ impl Command {
         let memory = MemoryPlan::choose(args.memory)
             .await
             .map_err(Failure::Memory)?;
-        let inputs = Inputs::discover(&args.inputs, spooled).await?;
+        let inputs = Inputs::discover(&args.inputs, standard_input).await?;
         let refusals = Arc::new(Refusals::default());
         let formats = SupportedFormats::observing(
             &MappingRefusals::Observe(refusals.clone()),
@@ -101,7 +105,7 @@ impl Command {
             args.searches.clone(),
         )
         .await
-        .map_err(|error| Failure::Closure(RegistryError::Source(error)))?;
+        .map_err(|error| Failure::Closure(RegistryError::Source(error.into())))?;
         let registry = SessionRegistry::new(InProcessPool::new(memory.pool()), loader);
         let closure = Box::pin(Closure::resolve(&registry, inputs.files())).await?;
         let scan = Scan::new(&registry, &closure, &refusals, &mut self.report);

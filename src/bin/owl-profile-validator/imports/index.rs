@@ -101,7 +101,8 @@ impl DeclaredIndex {
         path: &SearchPath,
         formats: &Formats,
     ) -> Result<(), Unreadable> {
-        let source = match path.input_at(file) {
+        let input = path.input_at(file);
+        let source = match input {
             Some(input) => input.source.clone(),
             None => match RecognizedSyntax::of(file).await {
                 Ok(syntax) => {
@@ -115,9 +116,11 @@ impl DeclaredIndex {
                 Err(SyntaxError::Io(..)) => return Err(Unreadable),
             },
         };
-        let declared = DeclaredIris::read(file, &source, formats)
-            .await
-            .map_err(|_| Unreadable)?;
+        let declared = match input.and_then(|input| input.standard_input.as_ref()) {
+            Some(input) => DeclaredIris::of_standard_input(input, &source, formats).await,
+            None => DeclaredIris::read(file, &source, formats).await,
+        };
+        let declared = declared.map_err(|_| Unreadable)?;
         for iri in declared.iris() {
             self.files
                 .entry(iri.as_str().to_owned())

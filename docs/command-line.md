@@ -154,3 +154,17 @@ takes about 3 seconds and 70 MB of memory.
 The names come out of the half of `--memory` that keeps ontologies. When they alone
 take more than that, the check goes on and gives the same answers, but it uses more
 memory than you allowed. A note at the end says so, and which size is enough.
+
+## Standard input
+
+`-` reads one ontology from standard input, in any of the syntaxes:
+
+```sh
+curl -s https://example.org/shop.ttl | owl-profile-validator -
+```
+
+An ontology is read more than once and a pipe only once, so an input of 256 KiB
+or more is copied to the directory for temporary files. The copy is encrypted
+with a key that exists only in the memory of the tool, and is removed when the
+check ends, also after Ctrl-C. When the tool is killed, the encrypted copy can
+stay behind; it can be deleted.
