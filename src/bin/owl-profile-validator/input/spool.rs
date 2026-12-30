@@ -158,7 +158,12 @@ impl SpooledInput {
             // When it is still in use, removing it below is the error.
             let _ = tokio::time::timeout(Self::LAST_READ, in_use.recv()).await;
         }
-        self.file.abort().await.map_err(StandardInput::error)
+        self.file.abort().await.map_err(|error| {
+            let directory = self.path.parent().unwrap_or(&self.path).display();
+            io::Error::other(format!(
+                "its encrypted copy in {directory} could not be removed: {error}"
+            ))
+        })
     }
 }
 

@@ -155,6 +155,82 @@ async fn a_changed_copy_is_an_error() {
     assert!(removed, "the copy is still there");
 }
 
+/// Let nobody, or again its owner, remove files from `directory`.
+#[cfg(unix)]
+fn lock(directory: &Path, locked: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if locked { 0o500 } else { 0o700 };
+    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// What a tool says that ended with `code` and could not remove its copy.
+#[cfg(unix)]
+fn assert_says_what_stays(run: &crate::support::Run, code: i32, directory: &Path) {
+    assert_eq!(run.code, Some(code), "{}{}", run.stdout, run.stderr);
+    let lines: Vec<_> = run
+        .stderr
+        .lines()
+        .filter(|line| line.contains("could not be removed"))
+        .collect();
+    let [line] = lines.as_slice() else {
+        panic!("one line about the copy: {}", run.stderr);
+    };
+    assert!(line.contains(directory.to_str().unwrap()), "{line}");
+    assert!(line.contains("ermission denied"), "{line}");
+}
+
+/// A copy that cannot be removed is told, and the run still ends with the
+/// code of what went wrong first: here an ontology that cannot be read.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_copy_that_stays_after_an_error_is_told() {
+    let place = Workspace::new();
+    let (mut child, temporary) = start(&place);
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(large().as_bytes()).await.unwrap();
+    stdin.flush().await.unwrap();
+    let copy = copy_in(&temporary).await;
+    let directory = copy.parent().unwrap();
+    lock(directory, true);
+    stdin.write_all(b" and more").await.unwrap();
+    drop(stdin);
+    let run = Workspace::ended(child.wait_with_output().await.unwrap());
+    lock(directory, false);
+    assert_says_what_stays(&run, 3, &temporary);
+    assert!(run.stderr.contains("cannot be read"), "{}", run.stderr);
+}
+
+/// The same after Ctrl-C.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_copy_that_stays_after_an_interruption_is_told() {
+    let place = Workspace::new();
+    let (mut child, temporary) = start(&place);
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(large().as_bytes()).await.unwrap();
+    stdin.flush().await.unwrap();
+    let copy = copy_in(&temporary).await;
+    let directory = copy.parent().unwrap();
+    lock(directory, true);
+    interrupt(&child).await;
+    let run = Workspace::ended(child.wait_with_output().await.unwrap());
+    lock(directory, false);
+    assert_says_what_stays(&run, 130, &temporary);
+    drop(stdin);
+}
+
+/// Send `child` what Ctrl-C sends.
+#[cfg(unix)]
+async fn interrupt(child: &Child) {
+    let process = child.id().unwrap().to_string();
+    let sent = tokio::process::Command::new("kill")
+        .args(["-INT", &process])
+        .status()
+        .await
+        .unwrap();
+    assert!(sent.success());
+}
+
 /// Ctrl-C removes the copy too.
 #[cfg(unix)]
 #[tokio::test]
@@ -165,13 +241,7 @@ async fn an_interrupted_run_removes_the_copy() {
     stdin.write_all(large().as_bytes()).await.unwrap();
     stdin.flush().await.unwrap();
     copy_in(&temporary).await;
-    let process = child.id().unwrap().to_string();
-    let sent = tokio::process::Command::new("kill")
-        .args(["-INT", &process])
-        .status()
-        .await
-        .unwrap();
-    assert!(sent.success());
+    interrupt(&child).await;
     let ended = tokio::time::timeout(Duration::from_secs(60), child.wait()).await;
     assert!(!ended.expect("the tool ends").unwrap().success());
     assert!(is_empty(&temporary), "the copy is still there");

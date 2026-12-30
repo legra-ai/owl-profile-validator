@@ -62,14 +62,18 @@ impl Command {
                 Err(interrupted.map_or_else(Failure::StandardInput, |()| Failure::Interrupted))
             }
         };
-        let removed = spooled.remove().await;
+        let removed = spooled.remove().await.map_err(Failure::StandardInput);
+        if let (Err(_), Err(stays)) = (&ended, &removed) {
+            // The run ends with its first error, and this one is told too.
+            Self::say(stays).await;
+        }
         if matches!(ended, Err(Failure::Interrupted)) {
             // A read of standard input cannot be cancelled, and the runtime
             // would wait for it.
             std::process::exit(ExitStatus::Interrupted.code().into());
         }
         let status = ended?;
-        removed.map_err(Failure::StandardInput)?;
+        removed?;
         Ok(status)
     }
 
@@ -148,11 +152,16 @@ impl Command {
         let message = failure.to_string();
         // Standard error still says it when standard output cannot.
         let _ = self.report.failed(&message, status).await;
+        Self::say(&message).await;
+        status
+    }
+
+    /// Write one line on standard error.
+    async fn say(message: impl std::fmt::Display) {
         let mut stderr = tokio::io::stderr();
         let line = format!("owl-profile-validator: {message}\n");
         // There is nowhere left to report a failure of standard error.
         let _ = stderr.write_all(line.as_bytes()).await;
         let _ = stderr.flush().await;
-        status
     }
 }
