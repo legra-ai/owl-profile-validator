@@ -1,11 +1,12 @@
 //! An ontology read from standard input.
 
 use std::{
+    convert::Infallible,
     fmt, io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use owl_structural_model::{DocumentSource, FormatInput};
@@ -13,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use sort_governor::{ReplayCursor, ReplayWriter, SorterError};
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
-    sync::Mutex,
+    sync::{Mutex, mpsc},
 };
 
 use super::RecognizedSyntax;
@@ -37,6 +38,8 @@ pub struct SpooledInput {
     path: PathBuf,
     /// Creates its file at the first full piece.
     file: ReplayWriter<Piece>,
+    /// Ends when nothing reads the file any more.
+    in_use: Option<mpsc::Receiver<Infallible>>,
 }
 
 /// All of standard input, to be read from its start as often as needed.
@@ -54,8 +57,11 @@ pub(super) struct Copied {
     pub(super) pieces: u64,
     // bounded: less than `SpooledInput::PIECE` bytes.
     pub(super) tail: Vec<u8>,
-    /// Held for one read of the file: all readers share its memory.
+    /// Held for one read of the file: all readers share its memory. Only a
+    /// task of its own holds it, never a reader that may be left waiting.
     pub(super) turn: Mutex<()>,
+    /// Dropped last, after `start`: then the file can be removed.
+    _in_use: mpsc::Sender<Infallible>,
 }
 
 impl SpooledInput {
@@ -67,6 +73,8 @@ impl SpooledInput {
     /// encoding and the buffers of the file, about three pieces, with room
     /// for long paths.
     const FILE_MEMORY: u64 = 1 << 20;
+    /// How long the last read of one piece may take.
+    const LAST_READ: Duration = Duration::from_secs(10);
 
     /// A name of its own in the temporary directory; nothing is written yet.
     pub fn create() -> Self {
@@ -78,6 +86,7 @@ impl SpooledInput {
         Self {
             path: directory.join(name),
             file: ReplayWriter::with_temp_dir(&directory, Self::FILE_MEMORY),
+            in_use: None,
         }
     }
 
@@ -112,6 +121,8 @@ impl SpooledInput {
             written.map_err(StandardInput::error)?;
             pieces += 1;
         };
+        let (in_use, unused) = mpsc::channel(1);
+        self.in_use = Some(unused);
         Ok(StandardInput(Arc::new(Copied {
             path: self.path.clone(),
             head,
@@ -121,6 +132,7 @@ impl SpooledInput {
             pieces,
             tail,
             turn: Mutex::default(),
+            _in_use: in_use,
         })))
     }
 
@@ -139,8 +151,13 @@ impl SpooledInput {
     }
 
     /// Delete the temporary file. Every [`StandardInput`] of it, and every
-    /// reader, has to be dropped before.
+    /// reader, has to be dropped before. A read that was going on then is
+    /// waited for, but not longer than [`Self::LAST_READ`].
     pub async fn remove(&mut self) -> io::Result<()> {
+        if let Some(in_use) = &mut self.in_use {
+            // When it is still in use, removing it below is the error.
+            let _ = tokio::time::timeout(Self::LAST_READ, in_use.recv()).await;
+        }
         self.file.abort().await.map_err(StandardInput::error)
     }
 }
@@ -250,6 +267,56 @@ mod tests {
         }
     }
 
+    /// Ask `reader` for a byte once, which starts a read of the file.
+    async fn begin(reader: &mut (impl AsyncRead + Unpin)) {
+        let mut byte = [0];
+        let mut begun = std::pin::pin!(reader.read(&mut byte));
+        let pending = std::future::poll_fn(|context| {
+            std::task::Poll::Ready(begun.as_mut().poll(context).is_pending())
+        });
+        assert!(pending.await, "nothing was begun");
+    }
+
+    /// A reader that nobody asks for more does not hold up the others, and
+    /// goes on where it was.
+    #[tokio::test]
+    async fn a_reader_that_waits_does_not_stop_another() {
+        let bytes: Vec<u8> = (0..3 * PIECE + 10).map(|at| (at % 251) as u8).collect();
+        let mut spooled = SpooledInput::create();
+        let input = spooled.fill(bytes.as_slice()).await.unwrap();
+        // More of them than there are files that may be open at once.
+        let mut waiting = Vec::new();
+        for _ in 0..5 {
+            let mut reader = input.clone().open().await.unwrap();
+            begin(&mut reader).await;
+            waiting.push(reader);
+        }
+        let other = tokio::time::timeout(Duration::from_secs(20), read(&input));
+        assert!(other.await.expect("the other reader waits").unwrap() == bytes);
+        for mut reader in waiting {
+            let mut read = Vec::new();
+            reader.read_to_end(&mut read).await.unwrap();
+            assert!(read == bytes);
+        }
+        drop(input);
+        spooled.remove().await.unwrap();
+    }
+
+    /// The copy can be removed right after readers were dropped in the
+    /// middle of a read.
+    #[tokio::test]
+    async fn dropped_readers_do_not_keep_the_copy() {
+        for _ in 0..20 {
+            let mut spooled = SpooledInput::create();
+            let input = spooled.fill(vec![7; 2 * PIECE].as_slice()).await.unwrap();
+            for _ in 0..3 {
+                begin(&mut input.clone().open().await.unwrap()).await;
+            }
+            drop(input);
+            spooled.remove().await.unwrap();
+        }
+    }
+
     /// A reader that a removed file stops says so each time it is asked, and
     /// never that the input ends there.
     #[tokio::test]
@@ -273,7 +340,7 @@ mod tests {
         let (ours, theirs) = tokio::io::duplex(64);
         {
             let filling = spooled.fill(ours);
-            let waited = tokio::time::timeout(std::time::Duration::from_millis(20), filling);
+            let waited = tokio::time::timeout(Duration::from_millis(20), filling);
             assert!(waited.await.is_err());
         }
         drop(theirs);
