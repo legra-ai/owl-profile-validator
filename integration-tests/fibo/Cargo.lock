@@ -419,9 +419,9 @@ dependencies = [
 
 [[package]]
 name = "iri-namespace"
-version = "0.2.53"
+version = "0.2.54"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12515443a77518fcdf8434acddbbc538aaabda9490350a5e572e26880be9feb3"
+checksum = "be192f6351945ad2fe8afdd597129da8a39a60bce5cf9c2044490539aff618c7"
 dependencies = [
  "borrow-or-share",
  "iri-rfc3987",
@@ -552,7 +552,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.48"
+version = "0.0.49"
 dependencies = [
  "futures-core",
  "iri-rfc3987",
@@ -698,9 +698,9 @@ dependencies = [
 
 [[package]]
 name = "rdf-turtle-codec"
-version = "0.0.68"
+version = "0.0.70"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e3f397f7bcf5e8bb33aa02e1ec1cfe5e6af2f802e890c7684e10253e949f6be"
+checksum = "2972a3969d0318a78153be8983b2b1f9b56e8279104a75d1b94e7aa25fb96853"
 dependencies = [
  "borrow-or-share",
  "iri-namespace",
@@ -727,9 +727,9 @@ dependencies = [
 
 [[package]]
 name = "rdf-xml-codec"
-version = "0.0.61"
+version = "0.0.62"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06ee61a89181c35078c808e939948a0e8c272640edec0a55a154880c42170368"
+checksum = "091847795fcf69ed7186beff262854e26ab795493c0cbe19cfe27c3cac6c3161"
 dependencies = [
  "borrow-or-share",
  "iri-namespace",
