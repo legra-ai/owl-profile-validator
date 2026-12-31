@@ -15,11 +15,11 @@ publish = false
 iri-rfc3987 = "0.3.33"
 nix = { version = "0.32", default-features = false, features = ["resource"] }
 owl-profile-validator = { path = "../.." }
-owl-rdf-mapping = "0.0.44"
+owl-rdf-mapping = "0.0.45"
 owl-structural-model = "2.3.62"
 quick-xml = "0.43"
 rdf-structural-model = "0.7.51"
-rdf-turtle-codec = "0.0.67"
-rdf-xml-codec = "0.0.59"
+rdf-turtle-codec = "0.0.68"
+rdf-xml-codec = "0.0.61"
 sha2 = "0.11"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt", "rt-multi-thread"] }
