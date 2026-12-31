@@ -53,9 +53,9 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "async-fs-io"
-version = "0.2.28"
+version = "0.2.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e901a724a9fd2aa266ab483043db8bab67a718e484e0342d6ed281580eb6563"
+checksum = "083dfce37a8493249b7b57c1c7e3f17757f37cb1b9509e81ba40874de2a6746a"
 dependencies = [
  "fs2",
  "tempfile",
@@ -552,7 +552,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.46"
+version = "0.0.48"
 dependencies = [
  "futures-core",
  "iri-rfc3987",
@@ -580,9 +580,9 @@ dependencies = [
 
 [[package]]
 name = "owl-rdf-mapping"
-version = "0.0.44"
+version = "0.0.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cd873dd24cd34c4199b18dbac6cf9d2b3b241583f0dcb3248f81ba2eeee96bae"
+checksum = "0f2af5e9b62c9be262deeb29c03d8ffc761c1b41283212574f66f1b0819b179d"
 dependencies = [
  "async-fs-io",
  "blake3",
@@ -604,9 +604,9 @@ dependencies = [
 
 [[package]]
 name = "owl-structural-model"
-version = "2.3.62"
+version = "2.3.63"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1d23be182e2fb93ba4c80cebd2789d0469ee72ad5c47606485558968d1876d7"
+checksum = "e4e3544ef516d2e677096b10a8f8da75f0041683357dafe2983cd74e12e68e6a"
 dependencies = [
  "futures-core",
  "hashbrown",
@@ -698,9 +698,9 @@ dependencies = [
 
 [[package]]
 name = "rdf-turtle-codec"
-version = "0.0.67"
+version = "0.0.68"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4fd0c36f0bf7980ad2396d13398494effae52d4ff3c0e0afd7d46edea92cae55"
+checksum = "0e3f397f7bcf5e8bb33aa02e1ec1cfe5e6af2f802e890c7684e10253e949f6be"
 dependencies = [
  "borrow-or-share",
  "iri-namespace",
@@ -727,9 +727,9 @@ dependencies = [
 
 [[package]]
 name = "rdf-xml-codec"
-version = "0.0.59"
+version = "0.0.61"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9bcf4e77b532eefdd484269ef28e5c5c6983b24f6fc1bc0241e0600c5e696565"
+checksum = "06ee61a89181c35078c808e939948a0e8c272640edec0a55a154880c42170368"
 dependencies = [
  "borrow-or-share",
  "iri-namespace",
@@ -917,9 +917,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "sort-governor"
-version = "0.4.36"
+version = "0.4.38"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c8a05ca16c9248eefa9449b3879e1541eff309f831a69f980747e88e20a50558"
+checksum = "cbee97bcfeac389b3ac6c0a0f76f55fef9eba15491a9c116c954ece0b31aa679"
 dependencies = [
  "aes-gcm",
  "async-fs-io",
@@ -972,22 +972,23 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.24"
+version = "2.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
+checksum = "4dc5c747d4823c24c0773989248e657999da4f3e6eba09d54d797c5f3f74dced"
 dependencies = [
  "thiserror-impl",
 ]
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.24"
+version = "2.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
+checksum = "285a655135c72c8fd80c76908cedb9aeff76faef0b3dc113efee16578a50aa0d"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.14",
+ "unicode-ident",
 ]
 
 [[package]]
