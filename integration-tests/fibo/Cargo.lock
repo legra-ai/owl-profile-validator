@@ -552,7 +552,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.50"
+version = "0.0.51"
 dependencies = [
  "futures-core",
  "iri-rfc3987",
@@ -580,9 +580,9 @@ dependencies = [
 
 [[package]]
 name = "owl-rdf-mapping"
-version = "0.0.45"
+version = "0.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f2af5e9b62c9be262deeb29c03d8ffc761c1b41283212574f66f1b0819b179d"
+checksum = "1e83c4353269303bd4e65f2bb59ef868f8effc39fb514cba5b4081222c019622"
 dependencies = [
  "async-fs-io",
  "blake3",
@@ -698,9 +698,9 @@ dependencies = [
 
 [[package]]
 name = "rdf-turtle-codec"
-version = "0.0.71"
+version = "0.0.72"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc442e5d5302d265792116731f29a03bcddd032e558b6f1c3fe8dc13c88287a4"
+checksum = "dddecbfacf30a04262553b6984f8d08490145a06573cc19a5d8b1f99079a11b4"
 dependencies = [
  "borrow-or-share",
  "iri-namespace",
@@ -727,9 +727,9 @@ dependencies = [
 
 [[package]]
 name = "rdf-xml-codec"
-version = "0.0.65"
+version = "0.0.66"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a181fd94a89b7c316282bd011a5772935f8770d704320b4a90b47a1482b6617"
+checksum = "c500b3dc700647ffa0f8469b2ac28084abcd862fa1759603642e78454f10019a"
 dependencies = [
  "borrow-or-share",
  "iri-namespace",
