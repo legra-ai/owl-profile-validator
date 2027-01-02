@@ -882,7 +882,7 @@ dependencies = [
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.52"
+version = "0.0.53"
 dependencies = [
  "blake3",
  "clap",
