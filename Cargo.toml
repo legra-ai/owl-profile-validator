@@ -20,6 +20,11 @@ include = [
     "/LICENSE",
 ]
 
+# FIBO is a separate workspace with a path dependency on this crate.
+[package.metadata.version-info]
+pre_bump_hooks = ["cargo update --workspace --manifest-path integration-tests/fibo/Cargo.toml"]
+additional_files = ["integration-tests/fibo/Cargo.lock"]
+
 [features]
 default = []
 # The `owl-profile-validator` command-line tool. Off by default, so that a
