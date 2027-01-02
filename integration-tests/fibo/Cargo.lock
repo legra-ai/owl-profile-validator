@@ -552,7 +552,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "owl-profile-validator"
-version = "0.0.51"
+version = "0.0.52"
 dependencies = [
  "futures-core",
  "iri-rfc3987",
@@ -714,9 +714,9 @@ dependencies = [
 
 [[package]]
 name = "rdf-winnow"
-version = "0.1.7"
+version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b78ac6db4cf355c05811a50eeb785a1f309c18d10d9e30e2fce9caa24f8729e4"
+checksum = "5c952e4dde8456e44c4740ee2241767f128d76b33ac8a820f7054e442c0855a3"
 dependencies = [
  "iri-namespace",
  "iri-rfc3987",
@@ -1204,9 +1204,9 @@ dependencies = [
 
 [[package]]
 name = "xsd-datatypes"
-version = "0.1.0-alpha.20"
+version = "0.1.0-alpha.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b01b20acfe867d9a1cc0cafe8883427e608606155077283459eace5881622e17"
+checksum = "d1b1502386a2638f1a37088bfd667db9f7d1f930323a49069e26858afa7c5bad"
 dependencies = [
  "num-bigint",
  "rhusky",
